@@ -2,7 +2,7 @@
 
 namespace potrans\commands;
 
-use DeepL\Translator;
+use DeepL\DeepLClient;
 use Gettext\Loader\PoLoader;
 use potrans\PoTranslator;
 use potrans\translator\DeepLTranslator;
@@ -94,7 +94,7 @@ class DeepLTranslatorCommand extends Command {
 				}
 			} else {
 				$translator = new DeepLTranslator(
-					new Translator($apikey),
+					new DeepLClient($apikey),
 					$potTrans,
 					$input->getOption('ignore')
 				);

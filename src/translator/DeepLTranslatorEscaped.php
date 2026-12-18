@@ -20,9 +20,9 @@ use Symfony\Component\Console\Output\OutputInterface;
  */
 class DeepLTranslatorEscaped extends TranslatorAbstract {
 
-	private \DeepL\Translator $translator;
+	private \DeepL\DeepLClient $translator;
 
-	public function __construct(\DeepL\Translator $translator) {
+	public function __construct(\DeepL\DeepLClient $translator) {
 		$this->translator = $translator;
 	}
 
@@ -30,6 +30,10 @@ class DeepLTranslatorEscaped extends TranslatorAbstract {
 	 * @throws DeepLException
 	 */
 	public function getTranslation(Translation $sentence): string {
+		if ($sentence->getOriginal() === '') {
+			return ''; // DeepL client rejects empty text
+		}
+
 		$response = $this->translator->translateText(
 			preg_replace('/\$([^$]+)\$/i', '<keep>$1</keep>', $sentence->getOriginal()),
 			$this->from,
@@ -50,5 +54,5 @@ $apikey = (string) $input->getOption('apikey');
  * Return custom translator instance
  */
 return new DeepLTranslatorEscaped(
-	new \DeepL\Translator($apikey),
+	new \DeepL\DeepLClient($apikey),
 );

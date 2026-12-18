@@ -8,9 +8,9 @@ require __DIR__ . '/bootstrap.php';
 
 
 /**
- * Fake DeepL\Translator that captures input and returns a preset response
+ * Fake DeepL\DeepLClient that captures input and returns a preset response
  */
-class FakeDeepLTranslator extends \DeepL\Translator {
+class FakeDeepLTranslator extends \DeepL\DeepLClient {
 	public ?string $capturedText = null;
 	public ?array $capturedOptions = null;
 	private string $responseText;
@@ -20,7 +20,7 @@ class FakeDeepLTranslator extends \DeepL\Translator {
 		$this->responseText = $responseText;
 	}
 
-	public function translateText($texts, ?string $sourceLang, string $targetLang, array $options = []): \DeepL\TextResult {
+	public function translateText($texts, ?string $sourceLang, string $targetLang, ?array $options = null): \DeepL\TextResult {
 		$this->capturedText = is_array($texts) ? $texts[0] : $texts;
 		$this->capturedOptions = $options;
 
@@ -78,4 +78,17 @@ test('getTranslation decodes HTML entities in response', function () {
 	$result = $translator->getTranslation($sentence);
 
 	Assert::same('Název & popis', $result);
+});
+
+
+test('getTranslation returns empty string for empty original without calling DeepL', function () {
+	$fake = new FakeDeepLTranslator('should not be used');
+	$translator = new DeepLTranslator($fake);
+	$translator->from('en')->to('cs');
+
+	$sentence = Translation::create(null, '');
+	$result = $translator->getTranslation($sentence);
+
+	Assert::same('', $result);
+	Assert::null($fake->capturedText);
 });
