@@ -1,6 +1,6 @@
 {
   "name": "om/potrans",
-  "description": "Command line tool for translate Gettext with Google Translator API, DeepL API or Azure Translator API",
+  "description": "Command line tool for translate Gettext with Google Translator API, DeepL API, Azure Translator API or LLM",
   "keywords": [
     "potrans",
     "gettext",
@@ -12,6 +12,7 @@
     "translate",
     "deepl",
     "azure",
+    "llm",
     "i18n"
   ],
   "license": [
