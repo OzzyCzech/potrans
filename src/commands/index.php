@@ -4,6 +4,7 @@ namespace potrans;
 // Disable deprecated warnings
 error_reporting(E_ALL & ~E_DEPRECATED);
 
+use potrans\commands\AzureTranslatorCommand;
 use potrans\commands\DeepLTranslatorCommand;
 use potrans\commands\GoogleTranslatorCommand;
 use Symfony\Component\Console\Application;
@@ -19,6 +20,7 @@ $application->addCommands(
 	[
 		new GoogleTranslatorCommand('google'),
 		new DeepLTranslatorCommand('deepl'),
+		new AzureTranslatorCommand('azure'),
 	]
 );
 $application->run();

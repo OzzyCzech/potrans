@@ -9,7 +9,8 @@
 # PO file translator
 
 Potrans is a PHP command line tool for automatic translation of [Gettext](https://www.gnu.org/software/gettext/) PO
-files with [Google Translator](https://cloud.google.com/translate) or [DeepL Translator](https://www.deepl.com/).
+files with [Google Translator](https://cloud.google.com/translate), [DeepL Translator](https://www.deepl.com/) or
+[Azure Translator](https://azure.microsoft.com/en-us/products/ai-foundry/tools/translator).
 
 ## Install
 
@@ -166,6 +167,75 @@ DEEPL_API_KEY=<your-deepl-api-key>
 ```
 
 The key is taken from the `--apikey` option, then from the environment, and then from the `.env` file in the root directory.
+
+## Azure Translator
+
+```shell
+bin/potrans azure --help
+```
+
+```text
+Description:
+  Translate PO file with Azure Translator API
+
+Usage:
+  azure [options] [--] <input> [<output>]
+
+Arguments:
+  input                          Input PO file path
+  output                         Output PO, MO files directory [default: input file directory]
+
+Options:
+      --from=FROM                Source language (default: en) [default: "en"]
+      --to=TO                    Target language (default: Language header or input file name)
+      --dir=DIR                  Root directory (default: current working directory)
+      --force                    Force re-translate including translated sentences
+      --only                     Create only PO file, no MO file
+      --wait=WAIT                Wait between translations in milliseconds [default: false]
+      --translator[=TRANSLATOR]  Path to custom translator instance
+      --cache|--no-cache         Load from cache or not
+      --ignore=IGNORE            Regular expression to ignore parts of the text
+      --pot=POT                  POT file path for mapping translations
+      --apikey=APIKEY            Azure Translator key
+      --region=REGION            Azure resource region, e.g. westeurope (not needed for global resources)
+```
+
+### Example commands
+
+```shell
+bin/potrans azure tests/example-cs_CZ.po ~/Downloads --from=en --to=cs --apikey=<your-azure-key> --region=westeurope
+```
+
+Parts of the text such as placeholders can be kept untranslated with a regular expression:
+
+```shell
+bin/potrans azure tests/example-cs_CZ.po ~/Downloads --region=westeurope --ignore='%[sd]|\{[^}]+\}'
+```
+
+Language `pt` is European Portuguese, use `pt-BR` for Brazilian Portuguese.
+
+### Azure Translator pricing
+
+The free tier (F0) covers 2 million characters per month. For more information, see
+[Azure Translator pricing](https://azure.microsoft.com/en-us/pricing/details/translator/).
+
+* [Supported languages](https://learn.microsoft.com/en-us/azure/ai-services/translator/language-support)
+
+### Getting the key
+
+1. Create a **Translator** resource in the [Azure Portal](https://portal.azure.com/)
+2. Open **Keys and Endpoint** of the resource
+3. Copy one of the keys and **Location/Region**
+
+### Environment variables
+
+```dotenv:.env
+AZURE_TRANSLATOR_KEY=<your-azure-key>
+AZURE_TRANSLATOR_REGION=<your-azure-region>
+```
+
+Options `--apikey` and `--region` have priority over the environment, and the environment over the `.env` file in the
+root directory.
 
 ## Custom translator
 
