@@ -30,7 +30,7 @@ const PO_FILE = <<<'PO'
 /**
  * Run command with a fake translator which returns "[from>to] original"
  */
-function run(string $name, string $input, array $options = []): CommandTester {
+function run(string $name, string $input, array $options = [], ?string $commandName = null): CommandTester {
 	$dir = dirname($input);
 	file_put_contents($dir . '/credentials.json', '{"project_id": "test"}');
 
@@ -48,7 +48,7 @@ function run(string $name, string $input, array $options = []): CommandTester {
 		};
 		PHP);
 
-	$command = $name === 'google' ? new GoogleTranslatorCommand('google') : new DeepLTranslatorCommand('deepl');
+	$command = $name === 'google' ? new GoogleTranslatorCommand($commandName ?? $name) : new DeepLTranslatorCommand($commandName ?? $name);
 	$tester = new CommandTester($command);
 	$tester->execute($options + [
 		'input' => $input,
@@ -290,3 +290,39 @@ test('example of a custom translator can be loaded', function () {
 
 	Assert::same(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
 });
+
+
+test('google writes files for the same source and target language', function () {
+	$input = createPo('en.po', "msgid \"Hello\"\nmsgstr \"Hello\"\n");
+	mkdir(dirname($input) . '/out');
+	$tester = run('google', $input, ['output' => 'out']);
+
+	Assert::same(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+	Assert::true(is_file(dirname($input) . '/out/en.mo'));
+});
+
+
+foreach (['deepl', 'google'] as $name) {
+
+	test("$name: missing custom translator is reported", function () use ($name) {
+		$tester = run($name, createPo(), ['--translator' => '/missing.php']);
+
+		Assert::same(Command::FAILURE, $tester->getStatusCode());
+		Assert::contains('Custom translator "/missing.php" not found', $tester->getDisplay());
+	});
+
+
+	test("$name: cache does not depend on the command name", function () use ($name) {
+		$input = createPo();
+		$cwd = getcwd();
+		chdir(dirname($input)); // cache is stored in the current directory
+		try {
+			$tester = run($name, $input, ['--no-cache' => false, '--cache' => true], "i18n:$name");
+		} finally {
+			chdir($cwd);
+		}
+
+		Assert::same(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+		Assert::true(is_dir(dirname($input) . "/.potrans/cache/$name"));
+	});
+}

@@ -12,6 +12,9 @@ use Symfony\Component\Console\Input\InputOption;
 
 class DeepLTranslatorCommand extends TranslatorCommand {
 
+	protected const CACHE_NAMESPACE = 'deepl';
+	protected const SKIP_SAME_LANGUAGE = true;
+
 	/** Regional target languages supported by DeepL */
 	protected const LANGUAGE_VARIANTS = [
 		'en-gb' => 'en-GB',

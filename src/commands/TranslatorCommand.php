@@ -27,6 +27,12 @@ abstract class TranslatorCommand extends Command {
 	/** @var array<string, string> lowercase regional locales with language codes supported by the service */
 	protected const LANGUAGE_VARIANTS = [];
 
+	/** Cache directory of the service, independent of the command name */
+	protected const CACHE_NAMESPACE = '';
+
+	/** End without writing files when source and target language are the same */
+	protected const SKIP_SAME_LANGUAGE = false;
+
 	/**
 	 * Create translator of the service, not called when a custom translator is used
 	 */
@@ -84,7 +90,7 @@ abstract class TranslatorCommand extends Command {
 			$translator = $this->loadCustomTranslator($input, $output) ?? $this->createTranslator($input, $dir);
 
 			$cache = $input->getOption('cache') ?
-				new FilesystemAdapter($this->getName(), 3600, '.potrans/cache') :
+				new FilesystemAdapter(static::CACHE_NAMESPACE, 3600, '.potrans/cache') :
 				new NullAdapter();
 
 			$potrans = new PoTranslator($translator, $cache);
@@ -94,7 +100,7 @@ abstract class TranslatorCommand extends Command {
 			$to = $this->formatLanguage($input->getOption('to') ?? $this->detectLanguage($translations, $inputFile, $from, $output));
 			$from = $this->formatLanguage($from);
 
-			if ($from === $to) {
+			if (static::SKIP_SAME_LANGUAGE && $from === $to) {
 				$output->writeln('<comment>Nothing to translate</comment>: source and target language are both ' . $to);
 				return Command::SUCCESS;
 			}
@@ -219,8 +225,12 @@ abstract class TranslatorCommand extends Command {
 	 */
 	private function loadCustomTranslator(InputInterface $input, OutputInterface $output): ?Translator {
 		$path = $input->getOption('translator');
-		if (!$path || !file_exists($path)) {
+		if (!$path) {
 			return null;
+		}
+
+		if (!is_file($path)) {
+			throw new InvalidOptionException(sprintf('Custom translator "%s" not found', $path));
 		}
 
 		$translator = require_once $path;

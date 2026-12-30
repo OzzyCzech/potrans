@@ -11,6 +11,8 @@ use Symfony\Component\Console\Input\InputOption;
 
 class GoogleTranslatorCommand extends TranslatorCommand {
 
+	protected const CACHE_NAMESPACE = 'google';
+
 	/** Regional target languages supported by Google */
 	protected const LANGUAGE_VARIANTS = [
 		'fr-ca' => 'fr-CA',
