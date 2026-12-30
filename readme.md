@@ -308,6 +308,15 @@ LLM_API_KEY=<your-api-key>
 Options `--url`, `--model` and `--apikey` have priority over the environment, and the environment over the `.env` file in
 the root directory.
 
+## Plural forms
+
+All forms of sentences with `msgid_plural` are translated, e.g. three forms for Czech. Their number is taken from the
+`Plural-Forms` header. The header is added when it is missing or not valid, and replaced when the language of the file is
+changed.
+
+Services get the text with a real number instead of the placeholder (`2 files`, `5 files`), so they can choose the right
+form, and the placeholder is put back. A sentence with plural forms therefore needs several requests.
+
 ## Custom translator
 
 If you need to use a custom translator that behaves differently than the original translator, you have the option to use
@@ -335,6 +344,9 @@ sentence will be translated again after a delay.
 
 Throw `\potrans\translator\InvalidTranslationException` when the service returns an unusable translation. The sentence is left
 untranslated, listed in the output, and the translation continues.
+
+Classes extending `\potrans\translator\TranslatorAbstract` translate plural forms with `getTranslation()`. Other classes
+can implement `\potrans\translator\PluralTranslator`, otherwise only the first form is translated.
 
 You can find an example custom translator in the file [DeepLTranslatorEscaped.php](examples/DeepLTranslatorEscaped.php)
 

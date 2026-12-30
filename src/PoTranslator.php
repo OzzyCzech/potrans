@@ -4,11 +4,13 @@ namespace potrans;
 
 use Gettext\Generator\MoGenerator;
 use Gettext\Generator\PoGenerator;
+use Gettext\Headers;
 use Gettext\Loader\PoLoader;
 use Gettext\Translation;
 use Gettext\Translations;
 use potrans\translator\CacheKeyProvider;
 use potrans\translator\InvalidTranslationException;
+use potrans\translator\PluralTranslator;
 use potrans\translator\RateLimitException;
 use potrans\translator\Translator;
 use Psr\Cache\InvalidArgumentException;
@@ -47,7 +49,8 @@ class PoTranslator {
 	 * @return bool
 	 */
 	public function saveMoFile(string $filename): bool {
-		return (new MoGenerator())->generateFile($this->sentences, $filename);
+		// gettext needs the Plural-Forms header to choose the right form
+		return (new MoGenerator())->includeHeaders()->generateFile($this->sentences, $filename);
 	}
 
 	/**
@@ -80,14 +83,16 @@ class PoTranslator {
 				continue;
 			}
 
+			$forms = $sentence->getPlural() && $this->translator instanceof PluralTranslator ? $this->getPluralForms($to) : null;
+
 			// sentence translation is missing or we re-translate everything
-			if (!$sentence->isTranslated() || $force) {
-				$translation = $this->cache->getItem($this->getCacheKey($sentence, $from, $to));
+			if (!$this->isTranslated($sentence, $forms) || $force) {
+				$translation = $this->cache->getItem($this->getCacheKey($sentence, $from, $to, $forms));
 
 				if ($force || !$translation->isHit()) {
 
 					try {
-						$translation->set($this->getTranslation($sentence, $from, $to));
+						$translation->set($this->getTranslation($sentence, $from, $to, $forms));
 					} catch (InvalidTranslationException $e) {
 						$this->skipped[] = [$sentence, $e->getMessage()];
 						continue;
@@ -97,11 +102,50 @@ class PoTranslator {
 					$this->cache->save($translation);
 				}
 
-				$sentence->translate($translation->get());
+				if ($forms) {
+					$this->translatePlural($sentence, $translation->get(), $force);
+				} else {
+					$sentence->translate($translation->get());
+				}
 
 				yield $sentence;
 			}
 		}
+	}
+
+	/**
+	 * Return plural forms from the header of the file, or those of the language when the header is not valid
+	 */
+	private function getPluralForms(string $language): ?PluralForms {
+		$headers = $this->sentences->getHeaders();
+		$forms = PluralForms::fromHeader($headers->get(Headers::HEADER_PLURAL));
+
+		if ($forms === null && ($forms = PluralForms::fromLanguage($language))) {
+			$headers->set(Headers::HEADER_PLURAL, $forms->getHeader());
+		}
+
+		return $forms;
+	}
+
+	private function isTranslated(Translation $sentence, ?PluralForms $forms): bool {
+		return $sentence->isTranslated()
+			&& ($forms === null || !in_array('', $sentence->getPluralTranslations($forms->getCount() - 1), true));
+	}
+
+	/**
+	 * @param string[] $translations translations of all forms
+	 */
+	private function translatePlural(Translation $sentence, array $translations, bool $force): void {
+		if (!$force) {
+			// keep forms which are already translated
+			$current = [(string) $sentence->getTranslation(), ...$sentence->getPluralTranslations()];
+			foreach ($translations as $form => $translation) {
+				$translations[$form] = ($current[$form] ?? '') !== '' ? $current[$form] : $translation;
+			}
+		}
+
+		$sentence->translate(array_shift($translations));
+		$sentence->translatePlural(...$translations);
 	}
 
 	/**
@@ -113,7 +157,7 @@ class PoTranslator {
 		return $this->skipped;
 	}
 
-	private function getCacheKey(Translation $sentence, string $from, string $to): string {
+	private function getCacheKey(Translation $sentence, string $from, string $to, ?PluralForms $forms): string {
 		return md5(serialize([
 			$sentence->getContext(),
 			$sentence->getOriginal(),
@@ -121,21 +165,22 @@ class PoTranslator {
 			$to,
 			$this->translator::class,
 			$this->translator instanceof CacheKeyProvider ? $this->translator->getCacheKey($sentence) : null,
+			...($forms ? [$sentence->getPlural(), $forms->getHeader()] : []),
 		]));
 	}
 
 	/**
 	 * Translate sentence and try it again when the rate limit is reached
 	 *
+	 * @return string|string[] translation, or translations of all plural forms
 	 * @throws RateLimitException when all attempts fail
 	 */
-	private function getTranslation(Translation $sentence, string $from, string $to): string {
+	private function getTranslation(Translation $sentence, string $from, string $to, ?PluralForms $forms): string|array {
 		for ($attempt = 1; ; $attempt++) {
 			try {
-				return $this->translator
-					->from($from)
-					->to($to)
-					->getTranslation($sentence);
+				$translator = $this->translator->from($from)->to($to);
+
+				return $forms ? $translator->getPluralTranslations($sentence, $forms) : $translator->getTranslation($sentence);
 			} catch (RateLimitException $e) {
 				if ($attempt >= self::MAX_ATTEMPTS) {
 					throw $e;

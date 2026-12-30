@@ -189,6 +189,7 @@ abstract class TranslatorCommand extends Command {
 							'-------------------------------------------------------------------------',
 							' > <info>' . $sentence->getOriginal() . '</info>',
 							' > <comment>' . $sentence->getTranslation() . '</comment>',
+							...array_map(fn(string $translation) => " > <comment>$translation</comment>", $sentence->getPluralTranslations()),
 						]
 					);
 				} else {
