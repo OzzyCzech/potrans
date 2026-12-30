@@ -262,3 +262,21 @@ foreach (['deepl', 'google'] as $name) {
 		Assert::contains('] Hello"', file_get_contents("$dir/cs.po"));
 	});
 }
+
+
+test('missing credentials are reported', function () {
+	unset($_ENV['DEEPL_API_KEY']);
+
+	Assert::contains('DeepL API Key is required', run('deepl', createPo(), ['--apikey' => ''])->getDisplay());
+	Assert::contains('Missing credentials', run('google', createPo(), ['--credentials' => '/missing.json'])->getDisplay());
+});
+
+
+test('DeepL API key is loaded from .env in the root directory', function () {
+	$input = createPo();
+	file_put_contents(dirname($input) . '/.env', 'DEEPL_API_KEY=from-env');
+	$tester = run('deepl', $input, ['--apikey' => '']);
+	unset($_ENV['DEEPL_API_KEY'], $_SERVER['DEEPL_API_KEY']);
+
+	Assert::same(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+});

@@ -8,7 +8,7 @@ use Symfony\Component\Console\Exception\InvalidOptionException;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Target language handling shared by all commands, regional languages are defined in LANGUAGE_VARIANTS
+ * Detection of the target language, regional languages are defined in LANGUAGE_VARIANTS
  */
 trait LanguageTrait {
 
@@ -66,7 +66,7 @@ trait LanguageTrait {
 	 * Return language code for the API, region is removed when it is not supported
 	 */
 	private function resolveLanguage(string $locale): string {
-		return self::LANGUAGE_VARIANTS[$locale] ?? $this->getBaseLanguage($locale);
+		return static::LANGUAGE_VARIANTS[$locale] ?? $this->getBaseLanguage($locale);
 	}
 
 	private function getBaseLanguage(string $locale): string {
