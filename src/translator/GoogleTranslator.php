@@ -26,17 +26,35 @@ class GoogleTranslator extends TranslatorAbstract {
 	 * @throws ApiException
 	 */
 	public function getTranslation(Translation $sentence): string {
+		$text = $sentence->getOriginal();
+		$isHtml = preg_match('~</?[a-z][^>]*>~i', $text) === 1;
 
 		// Prepare the request
 		$request = new TranslateTextRequest();
 		$request->setParent(TranslationServiceClient::locationName($this->project, $this->location));
-		$request->setContents([$sentence->getOriginal()]);
+		$request->setContents([$text]);
+		$request->setMimeType($isHtml ? 'text/html' : 'text/plain'); // HTML mode protects tags
 		$request->setTargetLanguageCode($this->to);
 		$request->setSourceLanguageCode($this->from);
 
 		// Make the API call
 		$response = $this->translationServiceClient->translateText($request);
 
-		return $response->getTranslations()[0]->getTranslatedText();
+		$translation = $response->getTranslations()[0]->getTranslatedText();
+
+		return $isHtml ? $this->decodeAddedEntities($text, $translation) : $translation;
+	}
+
+	/**
+	 * Decode quotes and ampersands escaped by the API, entities used in the original are kept
+	 */
+	private function decodeAddedEntities(string $original, string $translation): string {
+		foreach (['&#39;' => "'", '&quot;' => '"', '&amp;' => '&'] as $entity => $character) {
+			if (!str_contains($original, $entity)) {
+				$translation = str_replace($entity, $character, $translation);
+			}
+		}
+
+		return $translation;
 	}
 }
