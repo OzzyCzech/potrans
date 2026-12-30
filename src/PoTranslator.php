@@ -8,6 +8,7 @@ use Gettext\Loader\PoLoader;
 use Gettext\Translation;
 use Gettext\Translations;
 use potrans\translator\CacheKeyProvider;
+use potrans\translator\RateLimitException;
 use potrans\translator\Translator;
 use Psr\Cache\InvalidArgumentException;
 use Symfony\Component\Cache\Adapter\AdapterInterface;
@@ -106,7 +107,7 @@ class PoTranslator {
 	/**
 	 * Translate sentence and try it again when the rate limit is reached
 	 *
-	 * @throws \DeepL\TooManyRequestsException when all attempts fail
+	 * @throws RateLimitException when all attempts fail
 	 */
 	private function getTranslation(Translation $sentence, string $from, string $to): string {
 		for ($attempt = 1; ; $attempt++) {
@@ -115,7 +116,7 @@ class PoTranslator {
 					->from($from)
 					->to($to)
 					->getTranslation($sentence);
-			} catch (\DeepL\TooManyRequestsException $e) {
+			} catch (RateLimitException $e) {
 				if ($attempt >= self::MAX_ATTEMPTS) {
 					throw $e;
 				}

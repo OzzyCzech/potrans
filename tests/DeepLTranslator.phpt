@@ -145,3 +145,19 @@ test('invalid ignore pattern is reported', function () {
 		'Invalid regular expression "(abc"%a%',
 	);
 });
+
+
+test('rate limit error is converted', function () {
+	$client = new class('') extends FakeDeepLTranslator {
+		public function translateText($texts, ?string $sourceLang, string $targetLang, ?array $options = null): \DeepL\TextResult {
+			throw new \DeepL\TooManyRequestsException('Too many requests');
+		}
+	};
+
+	$e = Assert::exception(
+		fn() => (new DeepLTranslator($client))->from('en')->to('cs')->getTranslation(Translation::create(null, 'Hello')),
+		\potrans\translator\RateLimitException::class,
+		'Too many requests',
+	);
+	Assert::type(\DeepL\TooManyRequestsException::class, $e->getPrevious());
+});

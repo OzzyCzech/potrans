@@ -4,6 +4,7 @@ namespace potrans\translator;
 
 use Gettext\Translation;
 use Google\ApiCore\ApiException;
+use Google\ApiCore\ApiStatus;
 use Google\Cloud\Translate\V3\Client\TranslationServiceClient;
 use Google\Cloud\Translate\V3\TranslateTextRequest;
 
@@ -24,6 +25,7 @@ class GoogleTranslator extends TranslatorAbstract {
 
 	/**
 	 * @throws ApiException
+	 * @throws RateLimitException
 	 */
 	public function getTranslation(Translation $sentence): string {
 		$text = $sentence->getOriginal();
@@ -38,7 +40,11 @@ class GoogleTranslator extends TranslatorAbstract {
 		$request->setSourceLanguageCode($this->from);
 
 		// Make the API call
-		$response = $this->translationServiceClient->translateText($request);
+		try {
+			$response = $this->translationServiceClient->translateText($request);
+		} catch (ApiException $e) {
+			throw $e->getStatus() === ApiStatus::RESOURCE_EXHAUSTED ? RateLimitException::from($e) : $e;
+		}
 
 		$translation = $response->getTranslations()[0]->getTranslatedText();
 

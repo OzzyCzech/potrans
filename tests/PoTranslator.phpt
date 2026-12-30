@@ -164,7 +164,7 @@ class RateLimitedTranslator extends RecordingTranslator {
 
 	public function getTranslation(Translation $sentence): string {
 		if ($this->failures-- > 0) {
-			throw new \DeepL\TooManyRequestsException('Too many requests');
+			throw new \potrans\translator\RateLimitException('Too many requests');
 		}
 		return parent::getTranslation($sentence);
 	}
@@ -196,7 +196,7 @@ test('translate fails when the rate limit error persists', function () {
 
 	Assert::exception(
 		fn() => iterator_to_array($potrans->translate('en', 'cs'), false),
-		\DeepL\TooManyRequestsException::class,
+		\potrans\translator\RateLimitException::class,
 	);
 	Assert::same([1, 2, 4, 8], $potrans->delays);
 });
