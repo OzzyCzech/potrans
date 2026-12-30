@@ -154,3 +154,49 @@ test('translate uses cache for repeated translations', function () {
 
 	Assert::same($firstRunCount, $recorder->callCount);
 });
+
+
+/**
+ * Reach the rate limit given number of times before translating
+ */
+class RateLimitedTranslator extends RecordingTranslator {
+	public function __construct(private int $failures) {}
+
+	public function getTranslation(Translation $sentence): string {
+		if ($this->failures-- > 0) {
+			throw new \DeepL\TooManyRequestsException('Too many requests');
+		}
+		return parent::getTranslation($sentence);
+	}
+}
+
+class NoSleepPoTranslator extends PoTranslator {
+	public array $delays = [];
+
+	protected function sleep(int $seconds): void {
+		$this->delays[] = $seconds;
+	}
+}
+
+
+test('translate retries the same sentence after a rate limit error', function () {
+	$recorder = new RateLimitedTranslator(4);
+	$potrans = new NoSleepPoTranslator($recorder, new ArrayAdapter());
+	$potrans->loadFile(__DIR__ . '/example-cs_CZ.po');
+
+	Assert::count(8, iterator_to_array($potrans->translate('en', 'cs'), false));
+	Assert::same(8, $recorder->callCount);
+	Assert::same([1, 2, 4, 8], $potrans->delays);
+});
+
+
+test('translate fails when the rate limit error persists', function () {
+	$potrans = new NoSleepPoTranslator(new RateLimitedTranslator(5), new ArrayAdapter());
+	$potrans->loadFile(__DIR__ . '/example-cs_CZ.po');
+
+	Assert::exception(
+		fn() => iterator_to_array($potrans->translate('en', 'cs'), false),
+		\DeepL\TooManyRequestsException::class,
+	);
+	Assert::same([1, 2, 4, 8], $potrans->delays);
+});

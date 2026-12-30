@@ -13,6 +13,8 @@ use Symfony\Component\Cache\Adapter\AdapterInterface;
 
 class PoTranslator {
 
+	private const MAX_ATTEMPTS = 5;
+
 	private Translator $translator;
 	private AdapterInterface $cache;
 	private Translations $sentences;
@@ -72,20 +74,10 @@ class PoTranslator {
 
 				if (!$translation->isHit()) {
 
-					try {
-						$translation->set(
-							$this->translator
-								->from($from)
-								->to($to)
-								->getTranslation($sentence)
-						);
+					$translation->set($this->getTranslation($sentence, $from, $to));
 
-						// save cache
-						$this->cache->save($translation);
-					} catch (\DeepL\TooManyRequestsException $e) {
-						sleep(1);
-						continue;
-					}
+					// save cache
+					$this->cache->save($translation);
 				}
 
 				$sentence->translate($translation->get());
@@ -93,5 +85,30 @@ class PoTranslator {
 				yield $sentence;
 			}
 		}
+	}
+
+	/**
+	 * Translate sentence and try it again when the rate limit is reached
+	 *
+	 * @throws \DeepL\TooManyRequestsException when all attempts fail
+	 */
+	private function getTranslation(Translation $sentence, string $from, string $to): string {
+		for ($attempt = 1; ; $attempt++) {
+			try {
+				return $this->translator
+					->from($from)
+					->to($to)
+					->getTranslation($sentence);
+			} catch (\DeepL\TooManyRequestsException $e) {
+				if ($attempt >= self::MAX_ATTEMPTS) {
+					throw $e;
+				}
+				$this->sleep(2 ** ($attempt - 1)); // 1, 2, 4, 8 seconds
+			}
+		}
+	}
+
+	protected function sleep(int $seconds): void {
+		sleep($seconds);
 	}
 }
