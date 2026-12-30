@@ -21,8 +21,6 @@ class LLMTranslator extends TranslatorAbstract implements CacheKeyProvider {
 
 	private const RETRY_STATUSES = [429, 503, 529];
 
-	/** %count%, %(name)s, %s, %1$s, %05.2f, {name}, {{ name }} */
-	private const PLACEHOLDERS = '~%%|%[a-z_][\w.-]*%|%\(\w+\)[a-z]|%(?:\d+\$)?[-+0#]*\d*(?:\.\d+)?(?:hh?|ll?|[zjtL])?[bcdeEfFgGosuxXi@]|\{\{?\s*[\w.$-]+\s*\}?\}~';
 	private const TAGS = '~</?[a-z][^>]*>~i';
 
 	/** Attributes with a text for people, their values can be translated */
@@ -251,7 +249,7 @@ class LLMTranslator extends TranslatorAbstract implements CacheKeyProvider {
 	 * @return string[] placeholders depending on their order, followed by sorted placeholders with a name or number
 	 */
 	private function findPlaceholders(string $text): array {
-		preg_match_all(self::PLACEHOLDERS, $text, $matches);
+		preg_match_all('~' . self::PLACEHOLDERS . '~', $text, $matches);
 		$isOrdered = fn(string $placeholder) => preg_match('~^%[^%(]*[^%]$~', $placeholder) && !str_contains($placeholder, '$');
 
 		$ordered = array_filter($matches[0], $isOrdered);

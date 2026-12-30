@@ -12,8 +12,9 @@ class GoogleTranslator extends TranslatorAbstract {
 	/** HTML tag or comment */
 	private const TAG = '<(?:!--.*?--|/?[a-z][^>]*)>';
 
-	/** Placeholders such as {name}, %count%, %s and %1$s */
-	private const PLACEHOLDER = '\{\w+\}|%\w+%|%(?:\d+\$)?[-+0]*\d*(?:\.\d+)?[sdufFeEgGxXobc]\b';
+	/** Punctuation joined with the following or previous text */
+	private const OPENING = '(\[{"\'„“‚‘«¿¡「（';
+	private const CLOSING = ')\]}"\'“”‘’».,;:!?…、。，．！？：；）」';
 
 	private TranslationServiceClient $translationServiceClient;
 	private string $location;
@@ -57,7 +58,7 @@ class GoogleTranslator extends TranslatorAbstract {
 		// Placeholders are often translated in the <pre> element, tags are skipped because of placeholders in attributes
 		$placeholders = [];
 		$protected = preg_replace_callback(
-			'~' . self::TAG . '(*SKIP)(*FAIL)|(?:(?<=(?<before>\S)))?(?:' . self::PLACEHOLDER . ')(?=(?<after>\S)?)~isu',
+			'~(?i:' . self::TAG . ')(*SKIP)(*FAIL)|(?:(?<=(?<before>[' . self::OPENING . '])))?(?:' . self::PLACEHOLDERS . ')(?=(?<after>[' . self::CLOSING . '])?)~su',
 			function (array $match) use (&$placeholders): string {
 				$placeholders[] = [$match[0], ($match['before'] ?? '') !== '', ($match['after'] ?? '') !== ''];
 				return sprintf('<span class="notranslate" data-potrans="%d">%s</span>', count($placeholders) - 1, $match[0]);
@@ -67,10 +68,18 @@ class GoogleTranslator extends TranslatorAbstract {
 
 		$translation = $this->request('<pre>' . $protected . '</pre>', 'text/html');
 		$translation = preg_replace('~^\s*<pre>(.*)</pre>\s*$~s', '$1', $translation) ?? $translation;
+		$translation = $isHtml
+			? $this->decodeAddedEntities($text, $translation)
+			: html_entity_decode($translation, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+		// French has spaces inside quotes and before some punctuation
+		$isFrench = preg_match('~^fr\b~i', $this->to) === 1;
+		$opening = $isFrench ? str_replace('«', '', self::OPENING) : self::OPENING;
+		$closing = $isFrench ? str_replace(['»', ';', ':', '!', '?'], '', self::CLOSING) : self::CLOSING;
 
 		// Put placeholders back without spaces which the API adds between them and punctuation
 		$translation = preg_replace_callback(
-			'~(?<before>(?<=\p{P})\h+)?<span\b[^>]*\bdata-potrans="(?<number>\d+)"[^>]*>.*?</span>(?<after>\h+(?=\p{P}))?~su',
+			'~(?<before>(?<=[' . $opening . ']) +)?<span\b[^>]*\bdata-potrans="(?<number>\d+)"[^>]*>.*?</span>(?<after> +(?=[' . $closing . ']))?~su',
 			function (array $match) use ($placeholders): string {
 				[$placeholder, $joinedBefore, $joinedAfter] = $placeholders[(int) $match['number']] ?? ['', false, false];
 				return ($joinedBefore ? '' : $match['before']) . $placeholder . ($joinedAfter ? '' : $match['after'] ?? '');
@@ -79,13 +88,11 @@ class GoogleTranslator extends TranslatorAbstract {
 		) ?? throw new \RuntimeException('Unable to read the translation: ' . preg_last_error_msg());
 
 		// The API also adds spaces between tags and punctuation
-		if (preg_match('~>\h+[.,;:!?]~', $text) !== 1) {
-			$translation = preg_replace('~(?<=>)\h+(?=[.,;:!?])~', '', $translation) ?? $translation;
+		if (preg_match('~> +[.,;:!?]~', $text) !== 1) {
+			$translation = preg_replace($isFrench ? '~(?<=>) +(?=[.,])~' : '~(?<=>) +(?=[.,;:!?])~', '', $translation) ?? $translation;
 		}
 
-		return $isHtml
-			? $this->decodeAddedEntities($text, $translation)
-			: html_entity_decode($translation, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		return $translation;
 	}
 
 	/**
