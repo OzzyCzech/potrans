@@ -1,0 +1,3 @@
+.sl-markdown-content td:first-child code {
+	white-space: nowrap;
+}

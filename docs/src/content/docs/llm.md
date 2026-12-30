@@ -1,10 +1,6 @@
 ---
 title: LLM
-parent: Services
-nav_order: 4
 ---
-
-# LLM
 
 Translates with a large language model through an OpenAI-compatible API (`/chat/completions`), which is supported by many
 hosted services and by local servers such as [Ollama](https://ollama.com/).
@@ -20,7 +16,7 @@ vendor/bin/potrans llm cs.po --url=http://localhost:11434/v1 --model=<model>
 | `--apikey` | `LLM_API_KEY` | API key, not needed for local models |
 | `--prompt` | | Path to a file with extra instructions |
 
-All [common options](usage.md#common-options) are supported, including `--ignore` and `--pot`.
+All [common options](../usage/#common-options) are supported, including `--ignore` and `--pot`.
 
 ## Context and instructions
 

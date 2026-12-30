@@ -1,9 +1,6 @@
 ---
 title: Custom translator
-nav_order: 4
 ---
-
-# Custom translator
 
 Use the `--translator` option to change how sentences are translated:
 

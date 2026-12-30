@@ -5,6 +5,6 @@ tests/*.mo
 tests/temp
 composer.lock
 credentials.json
-docs/_site
-docs/.jekyll-cache
-docs/Gemfile.lock
+docs/node_modules
+docs/dist
+docs/.astro
