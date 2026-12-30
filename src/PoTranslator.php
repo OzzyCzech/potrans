@@ -7,6 +7,7 @@ use Gettext\Generator\PoGenerator;
 use Gettext\Loader\PoLoader;
 use Gettext\Translation;
 use Gettext\Translations;
+use potrans\translator\CacheKeyProvider;
 use potrans\translator\Translator;
 use Psr\Cache\InvalidArgumentException;
 use Symfony\Component\Cache\Adapter\AdapterInterface;
@@ -74,10 +75,9 @@ class PoTranslator {
 
 			// sentence translation is missing or we re-translate everything
 			if (!$sentence->isTranslated() || $force) {
-				$key = md5($sentence->getOriginal() . $from . $to);
-				$translation = $this->cache->getItem($key);
+				$translation = $this->cache->getItem($this->getCacheKey($sentence, $from, $to));
 
-				if (!$translation->isHit()) {
+				if ($force || !$translation->isHit()) {
 
 					$translation->set($this->getTranslation($sentence, $from, $to));
 
@@ -90,6 +90,17 @@ class PoTranslator {
 				yield $sentence;
 			}
 		}
+	}
+
+	private function getCacheKey(Translation $sentence, string $from, string $to): string {
+		return md5(serialize([
+			$sentence->getContext(),
+			$sentence->getOriginal(),
+			$from,
+			$to,
+			$this->translator::class,
+			$this->translator instanceof CacheKeyProvider ? $this->translator->getCacheKey($sentence) : null,
+		]));
 	}
 
 	/**

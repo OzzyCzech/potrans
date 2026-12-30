@@ -232,3 +232,73 @@ test('translate skips obsolete entries', function () {
 	Assert::same(['Hello'], $recorder->called);
 	Assert::same('Zastaralé', $translations->find(null, 'Obsolete')->getTranslation());
 });
+
+
+/**
+ * Translator with settings which are part of the cache key
+ */
+class ConfiguredTranslator extends RecordingTranslator implements \potrans\translator\CacheKeyProvider {
+	public string $settings = 'a';
+
+	public function getCacheKey(Translation $sentence): string {
+		return $this->settings;
+	}
+}
+
+
+test('cache distinguishes sentences by context', function () {
+	$recorder = new RecordingTranslator();
+	$potrans = new PoTranslator($recorder, new ArrayAdapter());
+	loadContent($potrans, <<<'PO'
+		msgctxt "verb"
+		msgid "Open"
+		msgstr ""
+
+		msgctxt "adjective"
+		msgid "Open"
+		msgstr ""
+		PO);
+
+	iterator_to_array($potrans->translate('en', 'cs'), false);
+
+	Assert::same(2, $recorder->callCount);
+});
+
+
+test('cache distinguishes translators and their settings', function () {
+	$cache = new ArrayAdapter();
+	$translate = function (Translator $translator) use ($cache): void {
+		$potrans = new PoTranslator($translator, $cache);
+		$potrans->loadFile(__DIR__ . '/example-cs_CZ.po');
+		iterator_to_array($potrans->translate('en', 'cs'), false);
+	};
+
+	$translate($recorder = new RecordingTranslator());
+	$translate($configured = new ConfiguredTranslator());
+	Assert::same(8, $recorder->callCount);
+	Assert::same(8, $configured->callCount);
+
+	$translate($configured);
+	Assert::same(8, $configured->callCount);
+
+	$configured->settings = 'b';
+	$translate($configured);
+	Assert::same(16, $configured->callCount);
+});
+
+
+test('force ignores cached translations and saves new ones', function () {
+	$recorder = new RecordingTranslator();
+	$potrans = new PoTranslator($recorder, new ArrayAdapter());
+	$translate = function (bool $force) use ($potrans): string {
+		$potrans->loadFile(__DIR__ . '/example-cs_CZ.po');
+		return iterator_to_array($potrans->translate('en', 'cs', $force), false)[0]->getTranslation();
+	};
+
+	$translate(false);
+	$recorder->prefix = 'new: ';
+
+	Assert::match('translated: %a%', $translate(false));
+	Assert::match('new: %a%', $translate(true));
+	Assert::match('new: %a%', $translate(false));
+});

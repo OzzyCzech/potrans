@@ -6,7 +6,7 @@ namespace potrans\translator;
 use Gettext\Translation;
 use Gettext\Translations;
 
-class DeepLTranslator extends TranslatorAbstract {
+class DeepLTranslator extends TranslatorAbstract implements CacheKeyProvider {
 
 	private \DeepL\DeepLClient $translator;
 	private ?Translations $pot;
@@ -24,7 +24,7 @@ class DeepLTranslator extends TranslatorAbstract {
 	 * @return string
 	 */
 	public function getTranslation(Translation $sentence): string {
-		$text = $this->pot?->find($sentence->getContext(), $sentence->getOriginal())?->getTranslation() ?: $sentence->getOriginal();
+		$text = $this->getSourceText($sentence);
 		$text = htmlentities($text, ENT_SUBSTITUTE, 'UTF-8');
 		if ($text === '') {
 			return ''; // DeepL client rejects empty text
@@ -41,5 +41,16 @@ class DeepLTranslator extends TranslatorAbstract {
 		);
 
 		return html_entity_decode(preg_replace('/<\/?keep>/i', '', $response->text), ENT_SUBSTITUTE, 'UTF-8');
+	}
+
+	public function getCacheKey(Translation $sentence): string {
+		return serialize([$this->getSourceText($sentence), $this->regex]);
+	}
+
+	/**
+	 * Return text from the POT file or the original
+	 */
+	private function getSourceText(Translation $sentence): string {
+		return $this->pot?->find($sentence->getContext(), $sentence->getOriginal())?->getTranslation() ?: $sentence->getOriginal();
 	}
 }

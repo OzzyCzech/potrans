@@ -92,3 +92,15 @@ test('getTranslation returns empty string for empty original without calling Dee
 	Assert::same('', $result);
 	Assert::null($fake->capturedText);
 });
+
+
+test('getCacheKey depends on the ignore pattern and the POT file', function () {
+	$sentence = Translation::create(null, 'greeting');
+	$pot = fn(string $text) => \Gettext\Translations::create()
+		->add(Translation::create(null, 'greeting')->translate($text));
+	$key = fn(...$args) => (new DeepLTranslator(new FakeDeepLTranslator(''), ...$args))->getCacheKey($sentence);
+
+	Assert::same($key(), $key());
+	Assert::notSame($key(), $key(null, '\{[^}]+\}'));
+	Assert::notSame($key($pot('Hello')), $key($pot('Hi')));
+});
