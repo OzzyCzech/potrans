@@ -41,7 +41,7 @@ class DeepLTranslatorCommand extends TranslatorCommand {
 		$this->loadEnv($dir);
 
 		if (!$this->getApiKey($input)) {
-			throw new InvalidOptionException('DeepL API Key is required. Set it in .env file or use --apikey option.');
+			throw new InvalidOptionException('DeepL API Key is required. Use --apikey option or set DEEPL_API_KEY in the environment or .env file.');
 		}
 	}
 
@@ -69,10 +69,10 @@ class DeepLTranslatorCommand extends TranslatorCommand {
 	}
 
 	/**
-	 * Get API key from .env or command line
+	 * Get API key from command line, environment or .env, $_ENV can be empty depending on variables_order
 	 */
 	private function getApiKey(InputInterface $input): ?string {
-		return $_ENV['DEEPL_API_KEY'] ?? $input->getOption('apikey');
+		return $input->getOption('apikey') ?: $_ENV['DEEPL_API_KEY'] ?? $_SERVER['DEEPL_API_KEY'] ?? null;
 	}
 
 	public function getDescription(): string {

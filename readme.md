@@ -165,6 +165,8 @@ You can use environment variables to set the DeepL API key.
 DEEPL_API_KEY=<your-deepl-api-key>
 ```
 
+The key is taken from the `--apikey` option, then from the environment, and then from the `.env` file in the root directory.
+
 ## Custom translator
 
 If you need to use a custom translator that behaves differently than the original translator, you have the option to use
