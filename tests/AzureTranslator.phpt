@@ -115,16 +115,37 @@ test('ignored parts do not break tags', function () {
 	Assert::same('<a href="%s">Open <span class="notranslate" data-potrans="0">%s</span></a>', $sent);
 	Assert::same($text, $translation);
 
-	$text = 'Run <code>ls</code> now';
+	// complete element is one part
+	$text = 'Run <code>ls<br></code> <b>now</b>';
 	[$translation, , $sent] = translate($text, null, '<code>.*?</code>');
-	Assert::same('Run <code><span class="notranslate" data-potrans="0">ls</span></code> now', $sent);
+	Assert::same('Run <span class="notranslate" data-potrans="0">&lt;code&gt;ls&lt;br&gt;&lt;/code&gt;</span> <b>now</b>', $sent);
 	Assert::same($text, $translation);
+
+	// incomplete elements keep their tags
+	$text = 'A <b>B</b> C';
+	[$translation, , $sent] = translate($text, null, 'A <b>B');
+	Assert::same('<span class="notranslate" data-potrans="0">A </span><b><span class="notranslate" data-potrans="1">B</span></b> C', $sent);
+	Assert::same($text, $translation);
+	Assert::same($text, translate($text, null, '</?b>')[2]);
+	Assert::same($text, translate($text, null, 'b>')[2]);
+});
+
+
+test('whitespace changed by the API is restored', function () {
+	$api = fn(string $text) => str_replace("\n", " \n", trim($text));
+
+	Assert::same("\n  A\n  B\n", translate("\n  A\n  B\n", $api)[0]);
+	Assert::same(" <b>A</b>\nB ", translate(" <b>A</b>\nB ", $api)[0]);
+	Assert::same(' %s A ', translate(' %s A ', $api, '%s')[0]);
+	Assert::same("A \nB", translate("A \nB", fn() => "A \nB")[0]); // space from the original
 });
 
 
 test('empty text is not sent', function () {
 	$client = new Client(['handler' => HandlerStack::create(new MockHandler([]))]);
-	Assert::same('', (new AzureTranslator($client, 'secret'))->from('en')->to('cs')->getTranslation(Translation::create(null, '')));
+	foreach (['', " \n"] as $text) {
+		Assert::same($text, (new AzureTranslator($client, 'secret'))->from('en')->to('cs')->getTranslation(Translation::create(null, $text)));
+	}
 });
 
 

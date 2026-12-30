@@ -19,6 +19,8 @@ class AzureTranslator extends TranslatorAbstract implements CacheKeyProvider {
 	private const TAG = '<!--.*?-->|</?[a-z][^>]*>';
 	private const ENTITY = '&(?:[a-z][a-z0-9]*|#\d+|#x[0-9a-f]+);';
 
+	private const VOID_ELEMENTS = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'];
+
 	/** Languages with a different code in Azure, "pt" is Brazilian Portuguese there */
 	private const LANGUAGE_CODES = [
 		'mn' => 'mn-Cyrl',
@@ -50,8 +52,8 @@ class AzureTranslator extends TranslatorAbstract implements CacheKeyProvider {
 	 */
 	public function getTranslation(Translation $sentence): string {
 		$text = $this->getSourceText($sentence);
-		if ($text === '') {
-			return '';
+		if (trim($text) === '') {
+			return $text;
 		}
 
 		$isHtml = preg_match('~' . self::TAG . '|' . self::ENTITY . '~is', $text) === 1;
@@ -59,13 +61,27 @@ class AzureTranslator extends TranslatorAbstract implements CacheKeyProvider {
 
 		// Only HTML mode protects tags, entities and ignored parts
 		if (!$isHtml && !$ignored) {
-			return $this->request($text, 'plain');
+			return $this->restoreWhitespace($this->request($text, 'plain'), $text);
 		}
 
 		$parts = [];
 		$html = $this->toHtml($text, $ignored, $parts);
 
-		return $this->fromHtml($this->request($html, 'html'), $text, $isHtml, $parts);
+		return $this->restoreWhitespace($this->fromHtml($this->request($html, 'html'), $text, $isHtml, $parts), $text);
+	}
+
+	/**
+	 * The API trims the text and adds spaces before new lines
+	 */
+	private function restoreWhitespace(string $translation, string $original): string {
+		if (!str_contains($original, " \n")) {
+			$translation = preg_replace('/ +\n/', "\n", $translation);
+		}
+
+		$start = substr($original, 0, strspn($original, " \t\r\n"));
+		$end = substr($original, strlen(rtrim($original, " \t\r\n")));
+
+		return $start . trim($translation, " \t\r\n") . $end;
 	}
 
 	private function request(string $text, string $textType): string {
@@ -108,39 +124,96 @@ class AzureTranslator extends TranslatorAbstract implements CacheKeyProvider {
 	 * @param string[] $parts ignored parts by their number in the data-potrans attribute
 	 */
 	private function toHtml(string $text, array $ignored, array &$parts): string {
-		$html = '';
-		$offset = 0;
+		preg_match_all('~' . self::TAG . '~is', $text, $matches, PREG_OFFSET_CAPTURE);
+		$tags = $matches[0];
 
-		foreach (preg_split('~(' . self::TAG . ')~is', $text, -1, PREG_SPLIT_DELIM_CAPTURE) as $index => $segment) {
-			$end = $offset + strlen($segment);
-
-			if ($index % 2 === 1) { // tag
-				$html .= $segment;
-				$offset = $end;
-				continue;
-			}
-
-			$position = $offset;
-			foreach ($ignored as [$match, $start]) {
-				// A match can contain tags, only text between them is wrapped to keep the HTML well-formed
-				$from = max($start, $offset);
-				$to = min($start + strlen($match), $end);
-				if ($from >= $to) {
-					continue;
-				}
-
-				$part = substr($text, $from, $to - $from);
-				$html .= $this->escape(substr($text, $position, $from - $position));
-				$html .= sprintf('<span class="notranslate" data-potrans="%d">%s</span>', count($parts), $this->escape($part));
-				$parts[] = $part;
-				$position = $to;
-			}
-
-			$html .= $this->escape(substr($text, $position, $end - $position));
-			$offset = $end;
+		// Ignored elements are wrapped with their tags, otherwise the API can move other words into them
+		$elements = array_filter($ignored, fn(array $match) => $this->isElement($match, $tags));
+		foreach ($elements as [$element, $start]) {
+			$tags = array_filter($tags, fn(array $tag) => $tag[1] < $start || $tag[1] >= $start + strlen($element));
 		}
 
-		return $html;
+		$blocks = [];
+		foreach ($tags as [$tag, $start]) {
+			$blocks[$start] = [$tag, false];
+		}
+		foreach ($elements as [$element, $start]) {
+			$blocks[$start] = [$element, true];
+		}
+		ksort($blocks);
+
+		$html = '';
+		$position = 0;
+		foreach ($blocks as $start => [$block, $isIgnored]) {
+			$html .= $this->textToHtml($text, $position, $start, $ignored, $parts);
+			$html .= $isIgnored ? $this->wrap($block, $parts) : $block;
+			$position = $start + strlen($block);
+		}
+
+		return $html . $this->textToHtml($text, $position, strlen($text), $ignored, $parts);
+	}
+
+	/**
+	 * Check that the match contains complete elements, so the HTML is well-formed without it
+	 *
+	 * @param array{string, int} $match
+	 * @param array<int, array{string, int}> $tags
+	 */
+	private function isElement(array $match, array $tags): bool {
+		[$matchStart, $matchEnd] = [$match[1], $match[1] + strlen($match[0])];
+		$opened = [];
+		$found = false;
+
+		foreach ($tags as [$tag, $start]) {
+			$end = $start + strlen($tag);
+			if ($end <= $matchStart || $start >= $matchEnd) {
+				continue;
+			}
+			if ($start < $matchStart || $end > $matchEnd) {
+				return false; // only a part of the tag
+			}
+			if (!preg_match('~^<(/?)([a-z][^\s/>]*)~i', $tag, $name) || str_ends_with($tag, '/>') || in_array(strtolower($name[2]), self::VOID_ELEMENTS, true)) {
+				continue; // comments and elements without content
+			}
+			if ($name[1] === '') {
+				$opened[] = strtolower($name[2]);
+			} elseif (array_pop($opened) !== strtolower($name[2])) {
+				return false;
+			} else {
+				$found = true;
+			}
+		}
+
+		return $found && !$opened;
+	}
+
+	/**
+	 * Escape text without tags between two offsets, a match can continue behind them
+	 *
+	 * @param array<int, array{string, int}> $ignored
+	 * @param string[] $parts
+	 */
+	private function textToHtml(string $text, int $start, int $end, array $ignored, array &$parts): string {
+		$html = '';
+		foreach ($ignored as [$match, $offset]) {
+			$from = max($offset, $start);
+			$to = min($offset + strlen($match), $end);
+			if ($from < $to) {
+				$html .= $this->escape(substr($text, $start, $from - $start));
+				$html .= $this->wrap(substr($text, $from, $to - $from), $parts);
+				$start = $to;
+			}
+		}
+
+		return $html . $this->escape(substr($text, $start, $end - $start));
+	}
+
+	/**
+	 * @param string[] $parts
+	 */
+	private function wrap(string $part, array &$parts): string {
+		$parts[] = $part;
+		return sprintf('<span class="notranslate" data-potrans="%d">%s</span>', count($parts) - 1, $this->escape($part));
 	}
 
 	/**
