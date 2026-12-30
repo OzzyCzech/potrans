@@ -40,7 +40,7 @@ Arguments:
 
 Options:
       --from=FROM                Source language (default: en) [default: "en"]
-      --to=TO                    Target language (default: cs) [default: derived from input file name]
+      --to=TO                    Target language (default: Language header or input file name)
       --dir=DIR                  Root directory (default: current working directory)
       --force                    Force re-translate including translated sentences
       --only                     Create only PO file, no MO file
@@ -60,8 +60,8 @@ Options:
 
 ### Example commands
 
-Follow command will translate whole content of `tests/example-cs_CZ.po` from English (default) to Czech language (
-default):
+Follow command will translate whole content of `tests/example-cs_CZ.po` from English (default) to Czech language, which is
+detected from the `Language` header of the PO file or from its name (`cs.po`, `cs_CZ.po`, `example-cs_CZ.po`):
 
 ```bash
 bin/potrans google tests/example-cs_CZ.po ~/Downloads \
@@ -121,7 +121,7 @@ Arguments:
 
 Options:
       --from=FROM                Source language (default: en) [default: "en"]
-      --to=TO                    Target language (default: cs) [default: derived from input file name]
+      --to=TO                    Target language (default: Language header or input file name)
       --dir=DIR                  Root directory (default: current working directory)
       --force                    Force re-translate including translated sentences
       --only                     Create only PO file, no MO file

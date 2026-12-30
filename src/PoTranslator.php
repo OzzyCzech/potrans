@@ -7,11 +7,14 @@ use Gettext\Generator\PoGenerator;
 use Gettext\Loader\PoLoader;
 use Gettext\Translation;
 use Gettext\Translations;
+use potrans\translator\CacheKeyProvider;
 use potrans\translator\Translator;
 use Psr\Cache\InvalidArgumentException;
 use Symfony\Component\Cache\Adapter\AdapterInterface;
 
 class PoTranslator {
+
+	private const MAX_ATTEMPTS = 5;
 
 	private Translator $translator;
 	private AdapterInterface $cache;
@@ -65,27 +68,21 @@ class PoTranslator {
 		/** @var Translation $sentence */
 		foreach ($this->sentences as $sentence) {
 
+			// obsolete entries (#~) are not used
+			if ($sentence->isDisabled()) {
+				continue;
+			}
+
 			// sentence translation is missing or we re-translate everything
 			if (!$sentence->isTranslated() || $force) {
-				$key = md5($sentence->getOriginal() . $from . $to);
-				$translation = $this->cache->getItem($key);
+				$translation = $this->cache->getItem($this->getCacheKey($sentence, $from, $to));
 
-				if (!$translation->isHit()) {
+				if ($force || !$translation->isHit()) {
 
-					try {
-						$translation->set(
-							$this->translator
-								->from($from)
-								->to($to)
-								->getTranslation($sentence)
-						);
+					$translation->set($this->getTranslation($sentence, $from, $to));
 
-						// save cache
-						$this->cache->save($translation);
-					} catch (\DeepL\TooManyRequestsException $e) {
-						sleep(1);
-						continue;
-					}
+					// save cache
+					$this->cache->save($translation);
 				}
 
 				$sentence->translate($translation->get());
@@ -93,5 +90,41 @@ class PoTranslator {
 				yield $sentence;
 			}
 		}
+	}
+
+	private function getCacheKey(Translation $sentence, string $from, string $to): string {
+		return md5(serialize([
+			$sentence->getContext(),
+			$sentence->getOriginal(),
+			$from,
+			$to,
+			$this->translator::class,
+			$this->translator instanceof CacheKeyProvider ? $this->translator->getCacheKey($sentence) : null,
+		]));
+	}
+
+	/**
+	 * Translate sentence and try it again when the rate limit is reached
+	 *
+	 * @throws \DeepL\TooManyRequestsException when all attempts fail
+	 */
+	private function getTranslation(Translation $sentence, string $from, string $to): string {
+		for ($attempt = 1; ; $attempt++) {
+			try {
+				return $this->translator
+					->from($from)
+					->to($to)
+					->getTranslation($sentence);
+			} catch (\DeepL\TooManyRequestsException $e) {
+				if ($attempt >= self::MAX_ATTEMPTS) {
+					throw $e;
+				}
+				$this->sleep(2 ** ($attempt - 1)); // 1, 2, 4, 8 seconds
+			}
+		}
+	}
+
+	protected function sleep(int $seconds): void {
+		sleep($seconds);
 	}
 }

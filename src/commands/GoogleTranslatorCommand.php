@@ -19,11 +19,28 @@ use Throwable;
 
 class GoogleTranslatorCommand extends Command {
 
+	use LanguageTrait;
+	use OutputTrait;
+
+	/** Regional target languages supported by Google */
+	private const LANGUAGE_VARIANTS = [
+		'fr-ca' => 'fr-CA',
+		'fr-fr' => 'fr-FR',
+		'pt-br' => 'pt-BR',
+		'pt-pt' => 'pt-PT',
+		'zh-cn' => 'zh-CN',
+		'zh-hans' => 'zh-CN',
+		'zh-hant' => 'zh-TW',
+		'zh-hk' => 'zh-TW',
+		'zh-mo' => 'zh-TW',
+		'zh-tw' => 'zh-TW',
+	];
+
 	protected function configure(): void {
 		$this->addArgument('input', InputArgument::REQUIRED, 'Input PO file path')
 			->addArgument('output', InputArgument::OPTIONAL, 'Output PO, MO files directory')
 			->addOption('from', null, InputOption::VALUE_REQUIRED, 'Source language (default: en)', 'en')
-			->addOption('to', null, InputOption::VALUE_REQUIRED, 'Target language (default: derived from input file name)')
+			->addOption('to', null, InputOption::VALUE_REQUIRED, 'Target language (default: Language header or input file name)')
 			->addOption('dir', null, InputOption::VALUE_REQUIRED, 'Root directory (default: current working directory)')
 			->addOption('force', null, InputOption::VALUE_NONE, 'Force re-translate including translated sentences')
 			->addOption('only', null, InputOption::VALUE_NONE, 'Create only PO file, no MO file')
@@ -56,11 +73,10 @@ class GoogleTranslatorCommand extends Command {
 			if ($outputDir[0] !== '/') {
 				$outputDir = $dir . '/' . $outputDir;
 			}
-			$outputDir = rtrim(realpath($outputDir), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-
-			if (!is_dir($outputDir)) {
-				throw new InvalidOptionException('Invalid directory path: ' . $outputDir);
-			}
+			$outputDir = $this->resolveOutputDir($outputDir, array_map(
+				fn(string $extension) => pathinfo($inputFile, PATHINFO_FILENAME) . $extension,
+				$input->getOption('only') ? ['.po'] : ['.po', '.mo']
+			));
 
 			// Read credentials file
 			$credentials = $input->getOption('credentials');
@@ -91,14 +107,16 @@ class GoogleTranslatorCommand extends Command {
 				new FilesystemAdapter('google', 3600, '.potrans/cache') :
 				new NullAdapter();
 
+			$potrans = new PoTranslator($translator, $cache);
+			$translations = $potrans->loadFile($inputFile);
+
 			// Read params
 			$from = (string) $input->getOption('from');
-			$to = (string) $input->getOption('to');
+			$to = (string) ($input->getOption('to') ?? $this->detectLanguage($translations, $inputFile, (string) $input->getOption('from'), $output));
 			$force = (bool) $input->getOption('force');
 			$wait = (int) $input->getOption('wait');
 
-			$potrans = new PoTranslator($translator, $cache);
-			$translations = $potrans->loadFile($inputFile);
+			$this->updateLanguageHeader($translations, $to);
 
 			$progress = new ProgressBar($output, count($translations));
 
@@ -116,26 +134,34 @@ class GoogleTranslatorCommand extends Command {
 			);
 
 			$translated = 0; // counter
-			foreach ($potrans->translate($from, $to, $force) as $sentence) {
-				// verbose mode show everything
-				if ($output->isVeryVerbose()) {
-					$output->writeln(
-						[
-							'-------------------------------------------------------------------------',
-							' > <info>' . $sentence->getOriginal() . '</info>',
-							' > <comment>' . $sentence->getTranslation() . '</comment>',
-						]
-					);
+			$failure = null;
+			try {
+				foreach ($potrans->translate($from, $to, $force) as $sentence) {
+					// verbose mode show everything
+					if ($output->isVeryVerbose()) {
+						$output->writeln(
+							[
+								'-------------------------------------------------------------------------',
+								' > <info>' . $sentence->getOriginal() . '</info>',
+								' > <comment>' . $sentence->getTranslation() . '</comment>',
+							]
+						);
+					}
+
+					// progress
+					if (!$output->isVeryVerbose()) {
+						$progress->advance();
+					}
+
+					$translated++;
+
+					if ($wait > 0) usleep($wait * 1000); // milliseconds
 				}
-
-				// progress
-				if (!$output->isVeryVerbose()) {
-					$progress->advance();
+			} catch (Throwable $failure) {
+				if ($translated === 0) {
+					throw $failure;
 				}
-
-				$translated++;
-
-				if ($wait) usleep($wait);
+				// save finished sentences first
 			}
 
 			// translation done
@@ -152,7 +178,7 @@ class GoogleTranslatorCommand extends Command {
 				if ($output->isVeryVerbose()) {
 					$output->writeln('<comment>Writing new MO File</comment>: ' . $moOutputFile);
 				}
-				$potrans->saveMoFile($moOutputFile);
+				$this->saveMoFile($potrans, $moOutputFile);
 			}
 
 			// PO file output
@@ -160,7 +186,12 @@ class GoogleTranslatorCommand extends Command {
 			if ($output->isVeryVerbose()) {
 				$output->writeln('<comment>Writing new PO File</comment>: ' . $poOutputFile);
 			}
-			$potrans->savePoFile($poOutputFile);
+			$this->savePoFile($potrans, $poOutputFile);
+
+			if ($failure) {
+				$output->writeln('<comment>Translation is not complete, finished sentences were saved</comment>');
+				throw $failure;
+			}
 
 			// done!
 			$output->writeln('<info>DONE!</info>');

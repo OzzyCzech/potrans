@@ -154,3 +154,151 @@ test('translate uses cache for repeated translations', function () {
 
 	Assert::same($firstRunCount, $recorder->callCount);
 });
+
+
+/**
+ * Reach the rate limit given number of times before translating
+ */
+class RateLimitedTranslator extends RecordingTranslator {
+	public function __construct(private int $failures) {}
+
+	public function getTranslation(Translation $sentence): string {
+		if ($this->failures-- > 0) {
+			throw new \DeepL\TooManyRequestsException('Too many requests');
+		}
+		return parent::getTranslation($sentence);
+	}
+}
+
+class NoSleepPoTranslator extends PoTranslator {
+	public array $delays = [];
+
+	protected function sleep(int $seconds): void {
+		$this->delays[] = $seconds;
+	}
+}
+
+
+test('translate retries the same sentence after a rate limit error', function () {
+	$recorder = new RateLimitedTranslator(4);
+	$potrans = new NoSleepPoTranslator($recorder, new ArrayAdapter());
+	$potrans->loadFile(__DIR__ . '/example-cs_CZ.po');
+
+	Assert::count(8, iterator_to_array($potrans->translate('en', 'cs'), false));
+	Assert::same(8, $recorder->callCount);
+	Assert::same([1, 2, 4, 8], $potrans->delays);
+});
+
+
+test('translate fails when the rate limit error persists', function () {
+	$potrans = new NoSleepPoTranslator(new RateLimitedTranslator(5), new ArrayAdapter());
+	$potrans->loadFile(__DIR__ . '/example-cs_CZ.po');
+
+	Assert::exception(
+		fn() => iterator_to_array($potrans->translate('en', 'cs'), false),
+		\DeepL\TooManyRequestsException::class,
+	);
+	Assert::same([1, 2, 4, 8], $potrans->delays);
+});
+
+
+/**
+ * Save PO content to a temporary file and load it
+ */
+function loadContent(PoTranslator $potrans, string $content): Translations {
+	$file = TEMP_DIR . '/' . uniqid('content', true) . '.po';
+	file_put_contents($file, $content);
+	try {
+		return $potrans->loadFile($file);
+	} finally {
+		unlink($file);
+	}
+}
+
+
+test('translate skips obsolete entries', function () {
+	$recorder = new RecordingTranslator();
+	$potrans = new PoTranslator($recorder, new ArrayAdapter());
+	$translations = loadContent($potrans, <<<'PO'
+		msgid "Hello"
+		msgstr ""
+
+		#~ msgid "Obsolete"
+		#~ msgstr "Zastaralé"
+		PO);
+
+	iterator_to_array($potrans->translate('en', 'cs', true), false);
+
+	Assert::same(['Hello'], $recorder->called);
+	Assert::same('Zastaralé', $translations->find(null, 'Obsolete')->getTranslation());
+});
+
+
+/**
+ * Translator with settings which are part of the cache key
+ */
+class ConfiguredTranslator extends RecordingTranslator implements \potrans\translator\CacheKeyProvider {
+	public string $settings = 'a';
+
+	public function getCacheKey(Translation $sentence): string {
+		return $this->settings;
+	}
+}
+
+
+test('cache distinguishes sentences by context', function () {
+	$recorder = new RecordingTranslator();
+	$potrans = new PoTranslator($recorder, new ArrayAdapter());
+	loadContent($potrans, <<<'PO'
+		msgctxt "verb"
+		msgid "Open"
+		msgstr ""
+
+		msgctxt "adjective"
+		msgid "Open"
+		msgstr ""
+		PO);
+
+	iterator_to_array($potrans->translate('en', 'cs'), false);
+
+	Assert::same(2, $recorder->callCount);
+});
+
+
+test('cache distinguishes translators and their settings', function () {
+	$cache = new ArrayAdapter();
+	$translate = function (Translator $translator) use ($cache): void {
+		$potrans = new PoTranslator($translator, $cache);
+		$potrans->loadFile(__DIR__ . '/example-cs_CZ.po');
+		iterator_to_array($potrans->translate('en', 'cs'), false);
+	};
+
+	$translate($recorder = new RecordingTranslator());
+	$translate($configured = new ConfiguredTranslator());
+	Assert::same(8, $recorder->callCount);
+	Assert::same(8, $configured->callCount);
+
+	$translate($configured);
+	Assert::same(8, $configured->callCount);
+
+	$configured->settings = 'b';
+	$translate($configured);
+	Assert::same(16, $configured->callCount);
+});
+
+
+test('force ignores cached translations and saves new ones', function () {
+	$recorder = new RecordingTranslator();
+	$potrans = new PoTranslator($recorder, new ArrayAdapter());
+	$translate = function (bool $force) use ($potrans): string {
+		$potrans->loadFile(__DIR__ . '/example-cs_CZ.po');
+		return iterator_to_array($potrans->translate('en', 'cs', $force), false)[0]->getTranslation();
+	};
+
+	$translate(false);
+	$recorder->prefix = 'new: ';
+
+	Assert::match('translated: %a%', $translate(false));
+	Assert::match('new: %a%', $translate(true));
+	Assert::match('new: %a%', $translate(false));
+});
