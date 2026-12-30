@@ -104,3 +104,44 @@ test('getCacheKey depends on the ignore pattern and the POT file', function () {
 	Assert::notSame($key(), $key(null, '\{[^}]+\}'));
 	Assert::notSame($key($pot('Hello')), $key($pot('Hi')));
 });
+
+
+test('getTranslation escapes only XML special characters', function () {
+	$fake = new FakeDeepLTranslator('');
+	(new DeepLTranslator($fake))->from('en')->to('cs')
+		->getTranslation(Translation::create(null, 'Café © "A" & <b>B</b> &nbsp;'));
+
+	Assert::same('Café © "A" &amp; &lt;b&gt;B&lt;/b&gt; &amp;nbsp;', $fake->capturedText);
+});
+
+
+test('getTranslation decodes quotes and keeps entities from the original', function () {
+	$fake = new FakeDeepLTranslator('&quot;A&quot; &#39;B&#39; &apos;C&apos; &amp;nbsp; &lt;b&gt;');
+	$result = (new DeepLTranslator($fake))->from('en')->to('cs')->getTranslation(Translation::create(null, 'text'));
+
+	Assert::same('"A" \'B\' \'C\' &nbsp; <b>', $result);
+});
+
+
+test('ignore pattern is applied to the original text', function () {
+	$sent = function (string $regex, string $text): string {
+		$fake = new FakeDeepLTranslator('');
+		(new DeepLTranslator($fake, null, $regex))->from('en')->to('cs')->getTranslation(Translation::create(null, $text));
+		return $fake->capturedText;
+	};
+
+	Assert::same('A <keep>&lt;b&gt;</keep>B<keep>&lt;/b&gt;</keep> &amp; C', $sent('</?b>', 'A <b>B</b> & C'));
+	Assert::same('See <keep>/a/b</keep>', $sent('/a/b', 'See /a/b'));
+	Assert::same('See <keep>/a/b</keep>', $sent('\/a\/b', 'See /a/b')); // escaped slash still works
+	Assert::same('<keep>%s</keep> <keep>{x}</keep> é', $sent('(%s)|(\{x\})', '%s {x} é'));
+	Assert::same('ab', $sent('x*', 'ab')); // empty matches
+});
+
+
+test('invalid ignore pattern is reported', function () {
+	Assert::exception(
+		fn() => new DeepLTranslator(new FakeDeepLTranslator(''), null, '(abc'),
+		\InvalidArgumentException::class,
+		'Invalid regular expression "(abc"%a%',
+	);
+});
