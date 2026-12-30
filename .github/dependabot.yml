@@ -26,12 +26,15 @@ updates:
       prefix: chore
       include: scope
 
-  - package-ecosystem: bundler
+  - package-ecosystem: npm
     directory: /docs
     schedule:
       interval: monthly
     cooldown:
       default-days: 7
+    groups:
+      docs:
+        patterns: ["*"]
     commit-message:
       prefix: chore
       include: scope

@@ -1,10 +1,6 @@
 ---
 title: Azure
-parent: Services
-nav_order: 3
 ---
-
-# Azure
 
 ```shell
 vendor/bin/potrans azure cs.po --apikey=<your-key> --region=westeurope
@@ -15,7 +11,7 @@ vendor/bin/potrans azure cs.po --apikey=<your-key> --region=westeurope
 | `--apikey` | `AZURE_TRANSLATOR_KEY` | Azure Translator key |
 | `--region` | `AZURE_TRANSLATOR_REGION` | Region of the resource, not needed for global resources |
 
-All [common options](usage.md#common-options) are supported, including `--ignore` and `--pot`.
+All [common options](../usage/#common-options) are supported, including `--ignore` and `--pot`.
 
 `pt` is translated as European Portuguese, use `--to=pt-BR` for Brazilian Portuguese.
 

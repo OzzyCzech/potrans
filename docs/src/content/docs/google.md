@@ -1,10 +1,6 @@
 ---
 title: Google
-parent: Services
-nav_order: 2
 ---
-
-# Google
 
 ```shell
 vendor/bin/potrans google cs.po --credentials=credentials.json
@@ -16,7 +12,7 @@ vendor/bin/potrans google cs.po --credentials=credentials.json
 | `--project` | Google Cloud project ID, taken from the credentials by default |
 | `--location` | Google Cloud location, `global` by default |
 
-[Common options](usage.md#common-options) are supported, except for `--ignore` and `--pot`.
+[Common options](../usage/#common-options) are supported, except for `--ignore` and `--pot`.
 
 ## Getting the credentials
 

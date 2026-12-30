@@ -1,10 +1,6 @@
 ---
 title: DeepL
-parent: Services
-nav_order: 1
 ---
-
-# DeepL
 
 ```shell
 vendor/bin/potrans deepl cs.po --apikey=<your-api-key>
@@ -14,7 +10,7 @@ vendor/bin/potrans deepl cs.po --apikey=<your-api-key>
 |:-------|:---------|:------------|
 | `--apikey` | `DEEPL_API_KEY` | DeepL API key |
 
-All [common options](usage.md#common-options) are supported, including `--ignore` and `--pot`.
+All [common options](../usage/#common-options) are supported, including `--ignore` and `--pot`.
 
 `en` is translated as British English and `pt` as European Portuguese. Use `--to=en-US` or `--to=pt-BR` for the others.
 

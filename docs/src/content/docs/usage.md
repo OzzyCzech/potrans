@@ -1,13 +1,6 @@
 ---
 title: Usage
-nav_order: 2
 ---
-
-# Usage
-{: .no_toc }
-
-1. TOC
-{:toc}
 
 ```shell
 vendor/bin/potrans <service> <input> [<output>] [options]
@@ -27,7 +20,7 @@ is the directory of the input file.
 | `--only` | Write only the PO file, no MO file |
 | `--wait=WAIT` | Wait between sentences, in milliseconds |
 | `--no-cache` | Do not use [cached](#cache) translations |
-| `--translator=PATH` | Use a [custom translator](custom-translator.md) |
+| `--translator=PATH` | Use a [custom translator](../custom-translator/) |
 | `-vv` | Print every translated sentence |
 
 These options are supported by `deepl`, `azure` and `llm`:
