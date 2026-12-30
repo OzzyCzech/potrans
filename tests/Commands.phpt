@@ -142,3 +142,13 @@ foreach (['deepl', 'google'] as $name) {
 		Assert::contains('Unable to detect target language', $tester->getDisplay());
 	});
 }
+
+
+foreach (['deepl', 'google'] as $name) {
+	test("$name: --wait is in milliseconds", function () use ($name) {
+		$start = hrtime(true);
+		run($name, createPo(), ['--wait' => '100']);
+
+		Assert::true(hrtime(true) - $start >= 100_000_000);
+	});
+}

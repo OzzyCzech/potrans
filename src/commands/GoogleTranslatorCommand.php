@@ -147,7 +147,7 @@ class GoogleTranslatorCommand extends Command {
 
 				$translated++;
 
-				if ($wait) usleep($wait);
+				if ($wait > 0) usleep($wait * 1000); // milliseconds
 			}
 
 			// translation done
