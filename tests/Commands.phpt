@@ -9,6 +9,9 @@ use Tester\Helpers;
 
 require __DIR__ . '/bootstrap.php';
 
+// Do not depend on the API key from the environment
+unset($_ENV['DEEPL_API_KEY'], $_SERVER['DEEPL_API_KEY']);
+
 // Own directory, tests run in parallel
 define('COMMANDS_DIR', TEMP_DIR . '/commands');
 @mkdir(COMMANDS_DIR);
@@ -265,7 +268,6 @@ foreach (['deepl', 'google'] as $name) {
 
 
 test('missing credentials are reported', function () {
-	unset($_ENV['DEEPL_API_KEY']);
 
 	Assert::contains('DeepL API Key is required', run('deepl', createPo(), ['--apikey' => ''])->getDisplay());
 	Assert::contains('Missing credentials', run('google', createPo(), ['--credentials' => '/missing.json'])->getDisplay());
@@ -277,6 +279,14 @@ test('DeepL API key is loaded from .env in the root directory', function () {
 	file_put_contents(dirname($input) . '/.env', 'DEEPL_API_KEY=from-env');
 	$tester = run('deepl', $input, ['--apikey' => '']);
 	unset($_ENV['DEEPL_API_KEY'], $_SERVER['DEEPL_API_KEY']);
+
+	Assert::same(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+});
+
+
+test('example of a custom translator can be loaded', function () {
+	$input = createPo('cs.po', "msgid \"Hello\"\nmsgstr \"Ahoj\"\n"); // nothing to translate, API is not called
+	$tester = run('deepl', $input, ['--translator' => __DIR__ . '/../examples/DeepLTranslatorEscaped.php']);
 
 	Assert::same(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
 });
