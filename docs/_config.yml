@@ -1,0 +1,24 @@
+title: Potrans
+description: Command line tool for automatic translation of Gettext PO files
+url: https://ozzyczech.github.io
+baseurl: /potrans
+theme: just-the-docs
+plugins:
+  - jekyll-relative-links
+
+aux_links:
+  GitHub: https://github.com/OzzyCzech/potrans
+  Packagist: https://packagist.org/packages/om/potrans
+
+gh_edit_link: true
+gh_edit_link_text: Edit this page on GitHub
+gh_edit_repository: https://github.com/OzzyCzech/potrans
+gh_edit_branch: main
+gh_edit_source: docs
+gh_edit_view_mode: edit
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
