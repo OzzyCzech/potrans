@@ -3,6 +3,8 @@
 namespace potrans\commands;
 
 use Dotenv\Dotenv;
+use Gettext\Loader\PoLoader;
+use Gettext\Translations;
 use potrans\PoTranslator;
 use potrans\translator\Translator;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
@@ -211,6 +213,29 @@ abstract class TranslatorCommand extends Command {
 		if (file_exists($dir . '/.env')) {
 			Dotenv::createImmutable($dir)->load();
 		}
+	}
+
+	/**
+	 * Get value from command line, environment or .env, $_ENV can be empty depending on variables_order
+	 */
+	protected function getOptionOrEnv(InputInterface $input, string $option, string $variable): ?string {
+		return $input->getOption($option) ?: $_ENV[$variable] ?? $_SERVER[$variable] ?? null;
+	}
+
+	/**
+	 * Add options of translators which use SourceTextTrait
+	 */
+	protected function addSourceTextOptions(): void {
+		$this->addOption('ignore', null, InputOption::VALUE_REQUIRED, 'Regular expression to ignore parts of the text', null)
+			->addOption('pot', null, InputOption::VALUE_REQUIRED, 'POT file path for mapping translations', null);
+	}
+
+	/**
+	 * Load POT file from the --pot option
+	 */
+	protected function loadPot(InputInterface $input, string $dir): ?Translations {
+		$pot = $input->getOption('pot');
+		return $pot ? (new PoLoader())->loadFile($this->resolvePath($pot, $dir)) : null;
 	}
 
 	/**

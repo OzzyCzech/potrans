@@ -3,7 +3,6 @@
 namespace potrans\commands;
 
 use DeepL\DeepLClient;
-use Gettext\Loader\PoLoader;
 use potrans\translator\DeepLTranslator;
 use potrans\translator\Translator;
 use Symfony\Component\Console\Exception\InvalidOptionException;
@@ -34,25 +33,22 @@ class DeepLTranslatorCommand extends TranslatorCommand {
 
 	protected function configure(): void {
 		parent::configure();
-		$this->addOption('ignore', null, InputOption::VALUE_REQUIRED, 'Regular expression to ignore parts of the text', null)
-			->addOption('pot', null, InputOption::VALUE_REQUIRED, 'POT file path for mapping translations', null)
-			->addOption('apikey', null, InputOption::VALUE_REQUIRED, 'Deepl API Key');
+		$this->addSourceTextOptions();
+		$this->addOption('apikey', null, InputOption::VALUE_REQUIRED, 'Deepl API Key');
 	}
 
 	protected function checkCredentials(InputInterface $input, string $dir): void {
 		$this->loadEnv($dir);
 
-		if (!$this->getApiKey($input)) {
+		if (!$this->getOptionOrEnv($input, 'apikey', 'DEEPL_API_KEY')) {
 			throw new InvalidOptionException('DeepL API Key is required. Use --apikey option or set DEEPL_API_KEY in the environment or .env file.');
 		}
 	}
 
 	protected function createTranslator(InputInterface $input, string $dir): Translator {
-		$pot = $input->getOption('pot');
-
 		return new DeepLTranslator(
-			new DeepLClient($this->getApiKey($input)),
-			$pot ? (new PoLoader())->loadFile($this->resolvePath($pot, $dir)) : null,
+			new DeepLClient($this->getOptionOrEnv($input, 'apikey', 'DEEPL_API_KEY')),
+			$this->loadPot($input, $dir),
 			$input->getOption('ignore')
 		);
 	}
@@ -68,13 +64,6 @@ class DeepLTranslatorCommand extends TranslatorCommand {
 			'NO' => 'NB',
 			default => $language,
 		};
-	}
-
-	/**
-	 * Get API key from command line, environment or .env, $_ENV can be empty depending on variables_order
-	 */
-	private function getApiKey(InputInterface $input): ?string {
-		return $input->getOption('apikey') ?: $_ENV['DEEPL_API_KEY'] ?? $_SERVER['DEEPL_API_KEY'] ?? null;
 	}
 
 	public function getDescription(): string {

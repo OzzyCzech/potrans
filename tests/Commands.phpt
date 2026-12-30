@@ -1,5 +1,6 @@
 <?php declare(strict_types=1);
 
+use potrans\commands\AzureTranslatorCommand;
 use potrans\commands\DeepLTranslatorCommand;
 use potrans\commands\GoogleTranslatorCommand;
 use Symfony\Component\Console\Command\Command;
@@ -10,7 +11,7 @@ use Tester\Helpers;
 require __DIR__ . '/bootstrap.php';
 
 // Do not depend on the API key from the environment
-unset($_ENV['DEEPL_API_KEY'], $_SERVER['DEEPL_API_KEY']);
+unset($_ENV['DEEPL_API_KEY'], $_SERVER['DEEPL_API_KEY'], $_ENV['AZURE_TRANSLATOR_KEY'], $_SERVER['AZURE_TRANSLATOR_KEY']);
 
 // Own directory, tests run in parallel
 define('COMMANDS_DIR', TEMP_DIR . '/commands');
@@ -48,7 +49,11 @@ function run(string $name, string $input, array $options = [], ?string $commandN
 		};
 		PHP);
 
-	$command = $name === 'google' ? new GoogleTranslatorCommand($commandName ?? $name) : new DeepLTranslatorCommand($commandName ?? $name);
+	$command = match ($name) {
+		'azure' => new AzureTranslatorCommand($commandName ?? $name),
+		'deepl' => new DeepLTranslatorCommand($commandName ?? $name),
+		'google' => new GoogleTranslatorCommand($commandName ?? $name),
+	};
 	$tester = new CommandTester($command);
 	$tester->execute($options + [
 		'input' => $input,
@@ -71,7 +76,7 @@ function createPo(string $filename = 'cs.po', string $content = PO_FILE): string
 }
 
 
-foreach (['deepl', 'google'] as $name) {
+foreach (['deepl', 'google', 'azure'] as $name) {
 
 	test("$name: writes PO and MO files", function () use ($name) {
 		$input = createPo();
@@ -133,6 +138,14 @@ test('target language is detected from the header and the file name', function (
 	Assert::same('cs', $detect('google', 'example-cs_CZ.po'));
 	Assert::same('pt-BR', $detect('google', 'pt_BR.po'));
 	Assert::same('zh-TW', $detect('google', 'messages.po', 'zh_Hant_TW'));
+
+	Assert::same('cs', $detect('azure', 'example-cs_CZ.po'));
+	Assert::same('pt-BR', $detect('azure', 'pt_BR.po'));
+	Assert::same('zh-Hans', $detect('azure', 'zh_CN.po'));
+	Assert::same('zh-Hant', $detect('azure', 'messages.po', 'zh_Hant_TW'));
+	Assert::same('sr-Latn', $detect('azure', 'messages.po', 'sr_Latn_RS'));
+	Assert::same('es-MX', $detect('azure', 'es_MX.po'));
+	Assert::same('de', $detect('azure', 'de_AT.po'));
 });
 
 
@@ -144,7 +157,7 @@ test('--to has priority over detected language', function () {
 });
 
 
-foreach (['deepl', 'google'] as $name) {
+foreach (['deepl', 'google', 'azure'] as $name) {
 	test("$name: unknown target language is reported", function () use ($name) {
 		$tester = run($name, createPo('messages.po'));
 
@@ -154,7 +167,7 @@ foreach (['deepl', 'google'] as $name) {
 }
 
 
-foreach (['deepl', 'google'] as $name) {
+foreach (['deepl', 'google', 'azure'] as $name) {
 	test("$name: --wait is in milliseconds", function () use ($name) {
 		$start = hrtime(true);
 		run($name, createPo(), ['--wait' => '100']);
@@ -226,6 +239,8 @@ test('Language header is updated to the target language', function () {
 	Assert::same('cs_CZ', $header('deepl', 'cs_CZ', 'cs')); // equivalent header is kept
 	Assert::same('zh_TW', $header('deepl', 'zh_TW', 'zh-Hant'));
 	Assert::same('pt', $header('deepl', 'pt', 'pt'));
+	Assert::same('pt_BR', $header('azure', 'de', 'pt_BR'));
+	Assert::same('zh_CN', $header('azure', 'zh_CN', 'zh_CN'));
 });
 
 
@@ -235,7 +250,7 @@ test('different languages in the header and the file name are reported', functio
 });
 
 
-foreach (['deepl', 'google'] as $name) {
+foreach (['deepl', 'google', 'azure'] as $name) {
 
 	test("$name: finished sentences are saved when translation fails", function () use ($name) {
 		$input = createPo('cs.po', PO_FILE . "\n\nmsgid \"Fail\"\nmsgstr \"\"\n");
@@ -274,6 +289,7 @@ foreach (['deepl', 'google'] as $name) {
 test('missing credentials are reported', function () {
 
 	Assert::contains('DeepL API Key is required', run('deepl', createPo(), ['--apikey' => ''])->getDisplay());
+	Assert::contains('Azure Translator key is required', run('azure', createPo(), ['--apikey' => ''])->getDisplay());
 	Assert::contains('Missing credentials', run('google', createPo(), ['--credentials' => '/missing.json'])->getDisplay());
 });
 
@@ -306,7 +322,7 @@ test('google writes files for the same source and target language', function () 
 });
 
 
-foreach (['deepl', 'google'] as $name) {
+foreach (['deepl', 'google', 'azure'] as $name) {
 
 	test("$name: missing custom translator is reported", function () use ($name) {
 		$tester = run($name, createPo(), ['--translator' => '/missing.php']);
