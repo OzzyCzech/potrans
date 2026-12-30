@@ -302,3 +302,29 @@ test('force ignores cached translations and saves new ones', function () {
 	Assert::match('new: %a%', $translate(true));
 	Assert::match('new: %a%', $translate(false));
 });
+
+
+test('sentences without a valid translation are skipped and not cached', function () {
+	$translator = new class extends RecordingTranslator {
+		public bool $valid = false;
+
+		public function getTranslation(Translation $sentence): string {
+			if (!$this->valid && $sentence->getOriginal() === 'Username') {
+				throw new \potrans\translator\InvalidTranslationException('wrong');
+			}
+			return parent::getTranslation($sentence);
+		}
+	};
+	$potrans = new PoTranslator($translator, new ArrayAdapter());
+
+	$translations = $potrans->loadFile(__DIR__ . '/example-cs_CZ.po');
+	Assert::count(7, iterator_to_array($potrans->translate('en', 'cs'), false));
+	Assert::false($translations->find(null, 'Username')->isTranslated());
+	Assert::count(1, $potrans->getSkipped());
+	Assert::same('Username', $potrans->getSkipped()[0][0]->getOriginal());
+	Assert::same('wrong', $potrans->getSkipped()[0][1]);
+
+	$translator->valid = true;
+	Assert::count(1, iterator_to_array($potrans->translate('en', 'cs'), false));
+	Assert::same([], $potrans->getSkipped());
+});

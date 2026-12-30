@@ -3,6 +3,7 @@
 use potrans\commands\AzureTranslatorCommand;
 use potrans\commands\DeepLTranslatorCommand;
 use potrans\commands\GoogleTranslatorCommand;
+use potrans\commands\LLMTranslatorCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Tester\Assert;
@@ -12,6 +13,8 @@ require __DIR__ . '/bootstrap.php';
 
 // Do not depend on the API key from the environment
 unset($_ENV['DEEPL_API_KEY'], $_SERVER['DEEPL_API_KEY'], $_ENV['AZURE_TRANSLATOR_KEY'], $_SERVER['AZURE_TRANSLATOR_KEY']);
+
+unset($_ENV['LLM_API_URL'], $_SERVER['LLM_API_URL'], $_ENV['LLM_MODEL'], $_SERVER['LLM_MODEL']);
 
 // Own directory, tests run in parallel
 define('COMMANDS_DIR', TEMP_DIR . '/commands');
@@ -44,6 +47,9 @@ function run(string $name, string $input, array $options = [], ?string $commandN
 				if ($sentence->getOriginal() === 'Fail') {
 					throw new \RuntimeException('Service unavailable');
 				}
+				if ($sentence->getOriginal() === 'Skip <b>') {
+					throw new \potrans\translator\InvalidTranslationException('HTML tags must be "<b>"');
+				}
 				return "[$this->from>$this->to] " . $sentence->getOriginal();
 			}
 		};
@@ -53,6 +59,7 @@ function run(string $name, string $input, array $options = [], ?string $commandN
 		'azure' => new AzureTranslatorCommand($commandName ?? $name),
 		'deepl' => new DeepLTranslatorCommand($commandName ?? $name),
 		'google' => new GoogleTranslatorCommand($commandName ?? $name),
+		'llm' => new LLMTranslatorCommand($commandName ?? $name),
 	};
 	$tester = new CommandTester($command);
 	$tester->execute($options + [
@@ -60,7 +67,11 @@ function run(string $name, string $input, array $options = [], ?string $commandN
 		'--dir' => $dir,
 		'--translator' => $translator,
 		'--no-cache' => true,
-	] + ($name === 'google' ? ['--credentials' => $dir . '/credentials.json'] : ['--apikey' => 'test']));
+	] + match ($name) {
+		'google' => ['--credentials' => $dir . '/credentials.json'],
+		'llm' => ['--url' => 'http://localhost/v1', '--model' => 'test'],
+		default => ['--apikey' => 'test'],
+	});
 
 	return $tester;
 }
@@ -76,7 +87,7 @@ function createPo(string $filename = 'cs.po', string $content = PO_FILE): string
 }
 
 
-foreach (['deepl', 'google', 'azure'] as $name) {
+foreach (['deepl', 'google', 'azure', 'llm'] as $name) {
 
 	test("$name: writes PO and MO files", function () use ($name) {
 		$input = createPo();
@@ -146,6 +157,10 @@ test('target language is detected from the header and the file name', function (
 	Assert::same('sr-Latn', $detect('azure', 'messages.po', 'sr_Latn_RS'));
 	Assert::same('es-MX', $detect('azure', 'es_MX.po'));
 	Assert::same('de', $detect('azure', 'de_AT.po'));
+
+	Assert::same('cs', $detect('llm', 'example-cs_CZ.po'));
+	Assert::same('de-AT', $detect('llm', 'de_AT.po'));
+	Assert::same('zh-Hans', $detect('llm', 'zh_CN.po'));
 });
 
 
@@ -157,7 +172,7 @@ test('--to has priority over detected language', function () {
 });
 
 
-foreach (['deepl', 'google', 'azure'] as $name) {
+foreach (['deepl', 'google', 'azure', 'llm'] as $name) {
 	test("$name: unknown target language is reported", function () use ($name) {
 		$tester = run($name, createPo('messages.po'));
 
@@ -167,7 +182,7 @@ foreach (['deepl', 'google', 'azure'] as $name) {
 }
 
 
-foreach (['deepl', 'google', 'azure'] as $name) {
+foreach (['deepl', 'google', 'azure', 'llm'] as $name) {
 	test("$name: --wait is in milliseconds", function () use ($name) {
 		$start = hrtime(true);
 		run($name, createPo(), ['--wait' => '100']);
@@ -250,7 +265,7 @@ test('different languages in the header and the file name are reported', functio
 });
 
 
-foreach (['deepl', 'google', 'azure'] as $name) {
+foreach (['deepl', 'google', 'azure', 'llm'] as $name) {
 
 	test("$name: finished sentences are saved when translation fails", function () use ($name) {
 		$input = createPo('cs.po', PO_FILE . "\n\nmsgid \"Fail\"\nmsgstr \"\"\n");
@@ -286,10 +301,24 @@ foreach (['deepl', 'google', 'azure'] as $name) {
 }
 
 
+test('sentences without a valid translation are reported and left untranslated', function () {
+	$input = createPo('cs.po', "msgid \"Skip <b>\"\nmsgstr \"\"\n\nmsgid \"Hello\"\nmsgstr \"\"\n");
+	$tester = run('llm', $input);
+
+	Assert::same(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+	Assert::contains('Skipped: "Skip <b>", HTML tags must be "<b>"', $tester->getDisplay());
+	Assert::contains('1 sentences', $tester->getDisplay());
+	Assert::contains("msgid \"Skip <b>\"\nmsgstr \"\"", file_get_contents($input));
+	Assert::contains('[en>cs] Hello', file_get_contents($input));
+});
+
+
 test('missing credentials are reported', function () {
 
 	Assert::contains('DeepL API Key is required', run('deepl', createPo(), ['--apikey' => ''])->getDisplay());
 	Assert::contains('Azure Translator key is required', run('azure', createPo(), ['--apikey' => ''])->getDisplay());
+	Assert::contains('LLM url is required', run('llm', createPo(), ['--url' => ''])->getDisplay());
+	Assert::contains('LLM model is required', run('llm', createPo(), ['--model' => ''])->getDisplay());
 	Assert::contains('Missing credentials', run('google', createPo(), ['--credentials' => '/missing.json'])->getDisplay());
 });
 
@@ -322,7 +351,7 @@ test('google writes files for the same source and target language', function () 
 });
 
 
-foreach (['deepl', 'google', 'azure'] as $name) {
+foreach (['deepl', 'google', 'azure', 'llm'] as $name) {
 
 	test("$name: missing custom translator is reported", function () use ($name) {
 		$tester = run($name, createPo(), ['--translator' => '/missing.php']);

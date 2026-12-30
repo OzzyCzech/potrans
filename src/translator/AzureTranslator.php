@@ -78,10 +78,7 @@ class AzureTranslator extends TranslatorAbstract implements CacheKeyProvider {
 			$translation = preg_replace('/ +\n/', "\n", $translation);
 		}
 
-		$start = substr($original, 0, strspn($original, " \t\r\n"));
-		$end = substr($original, strlen(rtrim($original, " \t\r\n")));
-
-		return $start . trim($translation, " \t\r\n") . $end;
+		return $this->keepOuterWhitespace($translation, $original);
 	}
 
 	private function request(string $text, string $textType): string {

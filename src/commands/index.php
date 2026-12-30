@@ -7,6 +7,7 @@ error_reporting(E_ALL & ~E_DEPRECATED);
 use potrans\commands\AzureTranslatorCommand;
 use potrans\commands\DeepLTranslatorCommand;
 use potrans\commands\GoogleTranslatorCommand;
+use potrans\commands\LLMTranslatorCommand;
 use Symfony\Component\Console\Application;
 
 if (file_exists(__DIR__ . '/../../vendor/autoload.php')) {
@@ -21,6 +22,7 @@ $application->addCommands(
 		new GoogleTranslatorCommand('google'),
 		new DeepLTranslatorCommand('deepl'),
 		new AzureTranslatorCommand('azure'),
+		new LLMTranslatorCommand('llm'),
 	]
 );
 $application->run();

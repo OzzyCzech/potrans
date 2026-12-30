@@ -8,6 +8,7 @@ use Gettext\Loader\PoLoader;
 use Gettext\Translation;
 use Gettext\Translations;
 use potrans\translator\CacheKeyProvider;
+use potrans\translator\InvalidTranslationException;
 use potrans\translator\RateLimitException;
 use potrans\translator\Translator;
 use Psr\Cache\InvalidArgumentException;
@@ -20,6 +21,9 @@ class PoTranslator {
 	private Translator $translator;
 	private AdapterInterface $cache;
 	private Translations $sentences;
+
+	/** @var array<int, array{Translation, string}> */
+	private array $skipped = [];
 
 	public function __construct(Translator $translator, AdapterInterface $cache) {
 		$this->translator = $translator;
@@ -57,7 +61,7 @@ class PoTranslator {
 	}
 
 	/**
-	 * Translate all sentences
+	 * Translate all sentences, those without a valid translation are skipped
 	 *
 	 * @param string $from
 	 * @param string $to
@@ -66,6 +70,8 @@ class PoTranslator {
 	 * @return \Generator
 	 */
 	public function translate(string $from, string $to, bool $force = false): \Generator {
+		$this->skipped = [];
+
 		/** @var Translation $sentence */
 		foreach ($this->sentences as $sentence) {
 
@@ -80,7 +86,12 @@ class PoTranslator {
 
 				if ($force || !$translation->isHit()) {
 
-					$translation->set($this->getTranslation($sentence, $from, $to));
+					try {
+						$translation->set($this->getTranslation($sentence, $from, $to));
+					} catch (InvalidTranslationException $e) {
+						$this->skipped[] = [$sentence, $e->getMessage()];
+						continue;
+					}
 
 					// save cache
 					$this->cache->save($translation);
@@ -91,6 +102,15 @@ class PoTranslator {
 				yield $sentence;
 			}
 		}
+	}
+
+	/**
+	 * Sentences skipped by the last translation with the reason
+	 *
+	 * @return array<int, array{Translation, string}>
+	 */
+	public function getSkipped(): array {
+		return $this->skipped;
 	}
 
 	private function getCacheKey(Translation $sentence, string $from, string $to): string {

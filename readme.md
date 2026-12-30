@@ -9,8 +9,8 @@
 # PO file translator
 
 Potrans is a PHP command line tool for automatic translation of [Gettext](https://www.gnu.org/software/gettext/) PO
-files with [Google Translator](https://cloud.google.com/translate), [DeepL Translator](https://www.deepl.com/) or
-[Azure Translator](https://azure.microsoft.com/en-us/products/ai-foundry/tools/translator).
+files with [Google Translator](https://cloud.google.com/translate), [DeepL Translator](https://www.deepl.com/),
+[Azure Translator](https://azure.microsoft.com/en-us/products/ai-foundry/tools/translator) or a large language model.
 
 ## Install
 
@@ -237,6 +237,77 @@ AZURE_TRANSLATOR_REGION=<your-azure-region>
 Options `--apikey` and `--region` have priority over the environment, and the environment over the `.env` file in the
 root directory.
 
+## LLM Translator
+
+Translates with a large language model through an OpenAI-compatible API (`/chat/completions`), which is supported by many
+hosted services and by local servers such as [Ollama](https://ollama.com/).
+
+```shell
+bin/potrans llm --help
+```
+
+```text
+Description:
+  Translate PO file with a large language model (OpenAI-compatible API)
+
+Usage:
+  llm [options] [--] <input> [<output>]
+
+Arguments:
+  input                          Input PO file path
+  output                         Output PO, MO files directory [default: input file directory]
+
+Options:
+      --from=FROM                Source language (default: en) [default: "en"]
+      --to=TO                    Target language (default: Language header or input file name)
+      --dir=DIR                  Root directory (default: current working directory)
+      --force                    Force re-translate including translated sentences
+      --only                     Create only PO file, no MO file
+      --wait=WAIT                Wait between translations in milliseconds [default: false]
+      --translator[=TRANSLATOR]  Path to custom translator instance
+      --cache|--no-cache         Load from cache or not
+      --ignore=IGNORE            Regular expression to ignore parts of the text
+      --pot=POT                  POT file path for mapping translations
+      --url=URL                  Base URL of OpenAI-compatible API, e.g. http://localhost:11434/v1
+      --model=MODEL              Name of the model
+      --apikey=APIKEY            API key (not needed for local models)
+      --prompt=PROMPT            Path to a file with extra instructions, e.g. tone or glossary
+```
+
+### Example commands
+
+```shell
+bin/potrans llm tests/example-cs_CZ.po ~/Downloads --url=http://localhost:11434/v1 --model=<model>
+```
+
+The model also gets the context (`msgctxt`) and extracted comments (`#.`) of each sentence. Tone and terminology can be
+described in a text file:
+
+```shell
+bin/potrans llm tests/example-cs_CZ.po ~/Downloads --url=<url> --model=<model> --prompt=prompt.txt
+```
+
+```text
+Use a formal tone. Do not translate the product name "Example".
+Translate "dashboard" as "přehled".
+```
+
+### Checks of the translation
+
+Placeholders (`%s`, `%1$s`, `%count%`, `{name}`), HTML tags and parts matched by `--ignore` must be the same as in the
+original. The model gets three attempts, then the sentence is left untranslated and listed in the output.
+
+### Environment variables
+
+```dotenv:.env
+LLM_API_URL=http://localhost:11434/v1
+LLM_MODEL=<model>
+LLM_API_KEY=<your-api-key>
+```
+
+Options `--url`, `--model` and `--apikey` have priority over the environment, and the environment over the `.env` file in
+the root directory.
+
 ## Custom translator
 
 If you need to use a custom translator that behaves differently than the original translator, you have the option to use
@@ -261,6 +332,9 @@ return new CustomTranslator();
 
 Throw `\potrans\translator\RateLimitException` when the service refuses the request because of too many requests, and the
 sentence will be translated again after a delay.
+
+Throw `\potrans\translator\InvalidTranslationException` when the service returns an unusable translation. The sentence is left
+untranslated, listed in the output, and the translation continues.
 
 You can find an example custom translator in the file [DeepLTranslatorEscaped.php](examples/DeepLTranslatorEscaped.php)
 

@@ -12,6 +12,7 @@ use Symfony\Component\Cache\Adapter\NullAdapter;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Exception\InvalidOptionException;
 use Symfony\Component\Console\Exception\RuntimeException;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -135,6 +136,14 @@ abstract class TranslatorCommand extends Command {
 				(int) $input->getOption('wait'),
 				$output
 			);
+
+			foreach ($potrans->getSkipped() as [$sentence, $reason]) {
+				$output->writeln(sprintf(
+					'<comment>Skipped</comment>: "%s", %s',
+					OutputFormatter::escape($sentence->getOriginal()),
+					OutputFormatter::escape($reason)
+				));
+			}
 
 			if (!$input->getOption('only')) {
 				$this->saveMoFile($potrans, $outputDir . $name . '.mo', $output);
