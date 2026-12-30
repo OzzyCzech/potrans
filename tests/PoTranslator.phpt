@@ -200,3 +200,35 @@ test('translate fails when the rate limit error persists', function () {
 	);
 	Assert::same([1, 2, 4, 8], $potrans->delays);
 });
+
+
+/**
+ * Save PO content to a temporary file and load it
+ */
+function loadContent(PoTranslator $potrans, string $content): Translations {
+	$file = TEMP_DIR . '/' . uniqid('content', true) . '.po';
+	file_put_contents($file, $content);
+	try {
+		return $potrans->loadFile($file);
+	} finally {
+		unlink($file);
+	}
+}
+
+
+test('translate skips obsolete entries', function () {
+	$recorder = new RecordingTranslator();
+	$potrans = new PoTranslator($recorder, new ArrayAdapter());
+	$translations = loadContent($potrans, <<<'PO'
+		msgid "Hello"
+		msgstr ""
+
+		#~ msgid "Obsolete"
+		#~ msgstr "Zastaralé"
+		PO);
+
+	iterator_to_array($potrans->translate('en', 'cs', true), false);
+
+	Assert::same(['Hello'], $recorder->called);
+	Assert::same('Zastaralé', $translations->find(null, 'Obsolete')->getTranslation());
+});

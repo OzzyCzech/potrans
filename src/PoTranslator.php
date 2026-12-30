@@ -67,6 +67,11 @@ class PoTranslator {
 		/** @var Translation $sentence */
 		foreach ($this->sentences as $sentence) {
 
+			// obsolete entries (#~) are not used
+			if ($sentence->isDisabled()) {
+				continue;
+			}
+
 			// sentence translation is missing or we re-translate everything
 			if (!$sentence->isTranslated() || $force) {
 				$key = md5($sentence->getOriginal() . $from . $to);
