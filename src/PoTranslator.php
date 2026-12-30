@@ -180,7 +180,14 @@ class PoTranslator {
 			try {
 				$translator = $this->translator->from($from)->to($to);
 
-				return $forms ? $translator->getPluralTranslations($sentence, $forms) : $translator->getTranslation($sentence);
+				if ($forms === null) {
+					return $translator->getTranslation($sentence);
+				}
+				if (!$translator instanceof PluralTranslator) {
+					throw new \LogicException(sprintf('Methods from() and to() of %s must return a translator with plural forms', $this->translator::class));
+				}
+
+				return $translator->getPluralTranslations($sentence, $forms);
 			} catch (RateLimitException $e) {
 				if ($attempt >= self::MAX_ATTEMPTS) {
 					throw $e;

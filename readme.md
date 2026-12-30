@@ -69,7 +69,7 @@ bin/potrans google tests/example-cs_CZ.po ~/Downloads \
   --credentials=your-credentials-file.json
 ```
 
-You can also change source and target language with `--form` and `--to` parametters:
+You can also change source and target language with `--from` and `--to` parameters:
 
 ```bash
 bin/potrans google tests/example-cs_CZ.po ~/Downloads \
@@ -127,9 +127,11 @@ Options:
       --force                    Force re-translate including translated sentences
       --only                     Create only PO file, no MO file
       --wait=WAIT                Wait between translations in milliseconds [default: false]
-      --apikey=APIKEY            Deepl API Key
       --translator[=TRANSLATOR]  Path to custom translator instance
       --cache|--no-cache         Load from cache or not
+      --ignore=IGNORE            Regular expression to ignore parts of the text
+      --pot=POT                  POT file path for mapping translations
+      --apikey=APIKEY            Deepl API Key
   -h, --help                     Display help for the given command. When no command is given display help for the list command
   -q, --quiet                    Do not output any message
   -V, --version                  Display this application version
@@ -355,6 +357,7 @@ You can find an example custom translator in the file [DeepLTranslatorEscaped.ph
 1. Install composer `curl -s http://getcomposer.org/installer | php`
 2. Run `composer install` for install all dependencies
 3. Install PHP Curl extension (curl and json PHP extensions)
+4. Run tests with `vendor/bin/tester tests -C` and static analysis with `vendor/bin/phpstan`
 
 For more information about Composer, visit: https://getcomposer.org
 

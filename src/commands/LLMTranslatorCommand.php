@@ -53,23 +53,28 @@ class LLMTranslatorCommand extends TranslatorCommand {
 	protected function checkCredentials(InputInterface $input, string $dir): void {
 		$this->loadEnv($dir);
 
-		foreach (['url' => 'LLM_API_URL', 'model' => 'LLM_MODEL'] as $option => $variable) {
-			if (!$this->getOptionOrEnv($input, $option, $variable)) {
-				throw new InvalidOptionException(sprintf('LLM %s is required. Use --%s option or set %s in the environment or .env file.', $option, $option, $variable));
-			}
-		}
+		$this->getUrl($input);
+		$this->getModel($input);
 	}
 
 	protected function createTranslator(InputInterface $input, string $dir): Translator {
 		return new LLMTranslator(
 			new Client(['timeout' => 300]), // local models can be slow
-			$this->getOptionOrEnv($input, 'url', 'LLM_API_URL'),
-			$this->getOptionOrEnv($input, 'model', 'LLM_MODEL'),
+			$this->getUrl($input),
+			$this->getModel($input),
 			$this->getOptionOrEnv($input, 'apikey', 'LLM_API_KEY'),
 			$this->loadPot($input, $dir),
 			$input->getOption('ignore'),
 			$this->loadPrompt($input, $dir)
 		);
+	}
+
+	private function getUrl(InputInterface $input): string {
+		return $this->getRequiredOptionOrEnv($input, 'url', 'LLM_API_URL', 'LLM url');
+	}
+
+	private function getModel(InputInterface $input): string {
+		return $this->getRequiredOptionOrEnv($input, 'model', 'LLM_MODEL', 'LLM model');
 	}
 
 	private function loadPrompt(InputInterface $input, string $dir): ?string {
@@ -82,7 +87,7 @@ class LLMTranslatorCommand extends TranslatorCommand {
 			throw new InvalidOptionException(sprintf('File with instructions "%s" not found', $path));
 		}
 
-		return file_get_contents($path);
+		return $this->readFile($path);
 	}
 
 	protected function formatLanguage(string $language): string {

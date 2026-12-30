@@ -5,7 +5,6 @@ namespace potrans\commands;
 use DeepL\DeepLClient;
 use potrans\translator\DeepLTranslator;
 use potrans\translator\Translator;
-use Symfony\Component\Console\Exception\InvalidOptionException;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 
@@ -40,17 +39,19 @@ class DeepLTranslatorCommand extends TranslatorCommand {
 	protected function checkCredentials(InputInterface $input, string $dir): void {
 		$this->loadEnv($dir);
 
-		if (!$this->getOptionOrEnv($input, 'apikey', 'DEEPL_API_KEY')) {
-			throw new InvalidOptionException('DeepL API Key is required. Use --apikey option or set DEEPL_API_KEY in the environment or .env file.');
-		}
+		$this->getApiKey($input);
 	}
 
 	protected function createTranslator(InputInterface $input, string $dir): Translator {
 		return new DeepLTranslator(
-			new DeepLClient($this->getOptionOrEnv($input, 'apikey', 'DEEPL_API_KEY')),
+			new DeepLClient($this->getApiKey($input)),
 			$this->loadPot($input, $dir),
 			$input->getOption('ignore')
 		);
+	}
+
+	private function getApiKey(InputInterface $input): string {
+		return $this->getRequiredOptionOrEnv($input, 'apikey', 'DEEPL_API_KEY', 'DeepL API Key');
 	}
 
 	protected function formatLanguage(string $language): string {

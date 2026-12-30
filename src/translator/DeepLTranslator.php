@@ -44,7 +44,7 @@ class DeepLTranslator extends TranslatorAbstract implements CacheKeyProvider {
 			throw RateLimitException::from($e);
 		}
 
-		return html_entity_decode(preg_replace('/<\/?keep>/i', '', $response->text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		return html_entity_decode(str_ireplace(['<keep>', '</keep>'], '', $response->text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 	}
 
 	/**

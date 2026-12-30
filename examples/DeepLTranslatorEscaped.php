@@ -8,7 +8,6 @@ use Gettext\Translation;
 use potrans\translator\RateLimitException;
 use potrans\translator\TranslatorAbstract;
 use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * There are two global variable $input and $output
@@ -17,8 +16,6 @@ use Symfony\Component\Console\Output\OutputInterface;
  *
  * ./bin/potrans deepl ./tests/example-cs_CZ.po ~/Downloads --apikey=123456 --translator=examples/DeepLTranslatorEscaped.php --no-cache -vvv
  *
- * @var InputInterface $input
- * @var OutputInterface $output
  * @see \potrans\commands\DeepLTranslatorCommand for more information
  */
 class DeepLTranslatorEscaped extends TranslatorAbstract {
@@ -40,7 +37,7 @@ class DeepLTranslatorEscaped extends TranslatorAbstract {
 
 		try {
 			$response = $this->translator->translateText(
-				preg_replace('/\$([^$]+)\$/i', '<keep>$1</keep>', $sentence->getOriginal()),
+				preg_replace('/\$([^$]+)\$/i', '<keep>$1</keep>', $sentence->getOriginal()) ?? $sentence->getOriginal(),
 				$this->from,
 				$this->to,
 				[
@@ -52,10 +49,11 @@ class DeepLTranslatorEscaped extends TranslatorAbstract {
 			throw RateLimitException::from($e);
 		}
 
-		return preg_replace('/<\/?keep>/i', '$', $response->text);
+		return str_ireplace(['<keep>', '</keep>'], '$', $response->text);
 	}
 }
 
+/** @var InputInterface $input */
 $apikey = (string) $input->getOption('apikey');
 
 /**

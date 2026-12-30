@@ -75,7 +75,7 @@ class AzureTranslator extends TranslatorAbstract implements CacheKeyProvider {
 	 */
 	private function restoreWhitespace(string $translation, string $original): string {
 		if (!str_contains($original, " \n")) {
-			$translation = preg_replace('/ +\n/', "\n", $translation);
+			$translation = preg_replace('/ +\n/', "\n", $translation) ?? $translation;
 		}
 
 		return $this->keepOuterWhitespace($translation, $original);
@@ -220,6 +220,9 @@ class AzureTranslator extends TranslatorAbstract implements CacheKeyProvider {
 	 */
 	private function fromHtml(string $html, string $original, bool $isHtml, array $parts): string {
 		$pieces = preg_split('~<span\b[^>]*\bdata-potrans="(\d+)"[^>]*>.*?</span>~is', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+		if ($pieces === false) {
+			throw new \RuntimeException('Unable to read the translation: ' . preg_last_error_msg());
+		}
 
 		$text = '';
 		foreach ($pieces as $index => $piece) {

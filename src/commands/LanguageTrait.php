@@ -80,7 +80,7 @@ trait LanguageTrait {
 	}
 
 	private function getBaseLanguage(string $locale): string {
-		return strtolower(preg_split('/[_-]/', $locale)[0]);
+		return strtolower(substr($locale, 0, strcspn($locale, '_-')));
 	}
 
 	/**
