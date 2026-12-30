@@ -21,12 +21,12 @@ require __DIR__ . '/bootstrap.php';
  *
  * @return array{TranslateTextRequest, string}
  */
-function translate(string $original, string $response): array {
+function translate(string $original, string $response, string $to = 'cs'): array {
 	$transport = new MockTransport();
 	$transport->addResponse(new TranslateTextResponse([
 		'translations' => [new \Google\Cloud\Translate\V3\Translation(['translated_text' => $response])],
 	]));
-	$result = createTranslator($transport)->getTranslation(Translation::create(null, $original));
+	$result = createTranslator($transport)->to($to)->getTranslation(Translation::create(null, $original));
 
 	return [$transport->popReceivedCalls()[0]->getRequestObject(), $result];
 }
@@ -72,6 +72,76 @@ test('text with entities is sent as HTML', function () {
 
 	Assert::same('text/html', $request->getMimeType());
 	Assert::same('Podmínky&nbsp;&amp;&nbsp;ujednání', $result);
+});
+
+
+test('line breaks and indentation of HTML are kept', function () {
+	[$request, $result] = translate(
+		"<a href=\"{url}\">Hi</a> {name},\n\t<b>A</b> & \"%s\" ",
+		"<pre><a href=\"{url}\">Ahoj</a> <span class=\"notranslate\" data-potrans=\"0\">{name}</span> ,\n\t<b>A</b> &amp; \" <span class=\"notranslate\" data-potrans=\"1\">%s</span> \"</pre>",
+	);
+
+	Assert::same('text/html', $request->getMimeType());
+	Assert::same(
+		"<pre><a href=\"{url}\">Hi</a> <span class=\"notranslate\" data-potrans=\"0\">{name}</span>,\n\t<b>A</b> & \"<span class=\"notranslate\" data-potrans=\"1\">%s</span>\" </pre>",
+		$request->getContents()[0],
+	);
+	Assert::same("<a href=\"{url}\">Ahoj</a> {name},\n\t<b>A</b> & \"%s\" ", $result);
+});
+
+
+test('spaces added after tags are removed', function () {
+	[, $result] = translate("See <a>link</a>.\nBye", "<pre>Viz <a>odkaz</a> .\nAhoj</pre>");
+
+	Assert::same("Viz <a>odkaz</a>.\nAhoj", $result);
+});
+
+
+test('line breaks and indentation of plain text are kept', function () {
+	[$request, $result] = translate("1 < 2 & 3\n  - &item\n", "<pre>1 &lt; 2 &amp; 3\n  - &amp;položka&#39;</pre>");
+
+	Assert::same('text/html', $request->getMimeType());
+	Assert::same("<pre>1 &lt; 2 &amp; 3\n  - &amp;item\n</pre>", $request->getContents()[0]);
+	Assert::same("1 < 2 & 3\n  - &položka'\n", $result);
+});
+
+
+test('common placeholders are protected in text with more lines', function () {
+	foreach (['{name}', '{user.name}', '{{ name }}', '%count%', '%(name)s', '%s', '%1$s', '%.2f', '%dpx'] as $placeholder) {
+		[$request] = translate("A $placeholder\nB", '<pre>A</pre>');
+		$protected = $placeholder === '%dpx' ? '%d' : $placeholder;
+
+		Assert::contains('<span class="notranslate" data-potrans="0">' . $protected . '</span>', $request->getContents()[0]);
+	}
+});
+
+
+test('only spaces added next to placeholders are removed', function () {
+	$name = '<span class="notranslate" data-potrans="0">{name}</span>';
+
+	Assert::same("Soubor {name} (x)\nb", translate("{name}'s file (x)\nb", "<pre>Soubor $name (x)\nb</pre>")[1]);
+	Assert::same("x, {name}\nb", translate("({name}) x\nb", "<pre>x, $name\nb</pre>")[1]);
+	Assert::same("„{name}“\nb", translate("\"{name}\"\nb", "<pre>„ $name “\nb</pre>")[1]);
+	Assert::same("\"{name}\"\nb", translate("\"{name}\"\nb", "<pre>&quot; $name &quot;\nb</pre>")[1]);
+	Assert::same("{name}: a\nb", translate("{name}: a\nb", "<pre>$name : a\nb</pre>")[1]);
+});
+
+
+test('French spaces before punctuation are kept', function () {
+	$name = '<span class="notranslate" data-potrans="0">{name}</span>';
+
+	Assert::same("{name}\u{a0}: a\nb", translate("{name}: a\nb", "<pre>$name\u{a0}: a\nb</pre>", 'fr')[1]);
+	Assert::same("{name} : <b>a</b> !\nb", translate("{name}: <b>a</b>!\nb", "<pre>$name : <b>a</b> !\nb</pre>", 'fr')[1]);
+	Assert::same("{name}, <b>a</b>.\nb", translate("{name}, <b>a</b>.\nb", "<pre>$name , <b>a</b> .\nb</pre>", 'fr')[1]);
+});
+
+
+test('whitespace around the text is kept', function () {
+	[$request, $result] = translate(" Hello\n", 'Ahoj');
+
+	Assert::same('text/plain', $request->getMimeType());
+	Assert::same(" Ahoj\n", $result);
+	Assert::same("\n", translate("\n", "\n")[1]);
 });
 
 

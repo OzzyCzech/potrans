@@ -7,6 +7,9 @@ use potrans\PluralForms;
 
 abstract class TranslatorAbstract implements Translator, PluralTranslator {
 
+	/** Placeholders such as {name}, {{ name }}, %count%, %(name)s, %s and %1$s */
+	protected const PLACEHOLDERS = '%%|%[a-z_][\w.-]*%|%\(\w+\)[a-z]|%(?:\d+\$)?[-+0#]*\d*(?:\.\d+)?(?:hh?|ll?|[zjtL])?[bcdeEfFgGosuxXi@]|\{\{?\s*[\w.$-]+\s*\}?\}';
+
 	/** Placeholders of the number, the first pattern with exactly one match is used */
 	private const NUMBERS = [
 		'~%(?:\d+\$)?[diu]|%\(\w+\)[diu]~',
@@ -98,5 +101,19 @@ abstract class TranslatorAbstract implements Translator, PluralTranslator {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Use whitespace around the original, services often trim it
+	 */
+	protected function keepOuterWhitespace(string $translation, string $original): string {
+		if (trim($original, " \t\r\n") === '') {
+			return $original;
+		}
+
+		$start = substr($original, 0, strspn($original, " \t\r\n"));
+		$end = substr($original, strlen(rtrim($original, " \t\r\n")));
+
+		return $start . trim($translation, " \t\r\n") . $end;
 	}
 }

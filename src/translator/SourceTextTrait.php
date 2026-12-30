@@ -53,16 +53,6 @@ trait SourceTextTrait {
 	}
 
 	/**
-	 * Use whitespace around the original, services often trim it
-	 */
-	private function keepOuterWhitespace(string $translation, string $original): string {
-		$start = substr($original, 0, strspn($original, " \t\r\n"));
-		$end = substr($original, strlen(rtrim($original, " \t\r\n")));
-
-		return $start . trim($translation, " \t\r\n") . $end;
-	}
-
-	/**
 	 * Find parts of the text which match the regular expression
 	 *
 	 * @return array<int, array{string, int}> non-empty matches with their offsets in bytes
