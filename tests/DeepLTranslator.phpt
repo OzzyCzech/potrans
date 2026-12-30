@@ -161,3 +161,22 @@ test('rate limit error is converted', function () {
 	);
 	Assert::type(\DeepL\TooManyRequestsException::class, $e->getPrevious());
 });
+
+
+test('plural forms use both texts from the POT file', function () {
+	$fake = new class('') extends FakeDeepLTranslator {
+		public array $texts = [];
+		public function translateText($texts, ?string $sourceLang, string $targetLang, ?array $options = null): \DeepL\TextResult {
+			$this->texts[] = $texts;
+			return new \DeepL\TextResult($texts, $targetLang, 0);
+		}
+	};
+	$pot = \Gettext\Translations::create();
+	$pot->add(Translation::create(null, 'files')->setPlural('files')->translate('%d file')->translatePlural('%d files'));
+	$sentence = Translation::create(null, 'files')->setPlural('files');
+	$translator = (new DeepLTranslator($fake, $pot))->from('en')->to('cs');
+
+	Assert::same(['%d file', '%d files', '%d files'], $translator->getPluralTranslations($sentence, \potrans\PluralForms::fromLanguage('cs')));
+	Assert::same(['1 file', '2 files', '5 files'], $fake->texts);
+	Assert::notSame((new DeepLTranslator($fake))->getCacheKey($sentence), $translator->getCacheKey($sentence));
+});

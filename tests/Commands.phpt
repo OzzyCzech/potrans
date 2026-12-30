@@ -375,3 +375,30 @@ foreach (['deepl', 'google', 'azure', 'llm'] as $name) {
 		Assert::true(is_dir(dirname($input) . "/.potrans/cache/$name"));
 	});
 }
+
+
+test('Plural-Forms header is changed with the language', function () {
+	$header = function (string $language, string $to): string {
+		$content = "msgid \"\"\nmsgstr \"\"\n\"Language: $language\\n\"\n\"Plural-Forms: nplurals=2; plural=n != 1;\\n\"\n\nmsgid \"Hello\"\nmsgstr \"\"\n";
+		$input = createPo('messages.po', $content);
+		run('google', $input, ['--to' => $to]);
+		return file_get_contents($input);
+	};
+
+	Assert::contains('"Plural-Forms: nplurals=3;', $header('de', 'cs'));
+	Assert::contains('"Plural-Forms: nplurals=2; plural=n != 1;', $header('cs', 'cs')); // existing header is kept
+	Assert::contains('"Plural-Forms: nplurals=2; plural=n != 1;', $header('de_AT', 'de'));
+	Assert::notContains('Plural-Forms', $header('de', 'xx'));
+});
+
+
+foreach (['deepl', 'google', 'azure', 'llm'] as $name) {
+	test("$name: all plural forms are written to PO and MO files", function () use ($name) {
+		$input = createPo('cs.po', "msgid \"%d file\"\nmsgid_plural \"%d files\"\nmsgstr[0] \"\"\nmsgstr[1] \"\"\n");
+		run($name, $input);
+
+		$content = file_get_contents($input);
+		Assert::match('%A%msgstr[0] "%a%] %d file"%A%msgstr[1] "%a%] %d files"%A%msgstr[2] "%a%] %d files"%A%', $content);
+		Assert::contains("%d file\0%d files", file_get_contents(dirname($input) . '/cs.mo'));
+	});
+}

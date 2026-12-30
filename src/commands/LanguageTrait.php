@@ -2,8 +2,10 @@
 
 namespace potrans\commands;
 
+use Gettext\Headers;
 use Gettext\Languages\Language;
 use Gettext\Translations;
+use potrans\PluralForms;
 use Symfony\Component\Console\Exception\InvalidOptionException;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -59,6 +61,14 @@ trait LanguageTrait {
 		$header = $this->parseLocale((string) $translations->getLanguage());
 		if ($header === null || $this->resolveLanguage($header) !== $language) {
 			$translations->getHeaders()->setLanguage(str_replace('-', '_', $language));
+
+			// Plural forms belong to the previous language
+			if ($header !== null && $this->getBaseLanguage($header) !== $this->getBaseLanguage($language)) {
+				$forms = PluralForms::fromLanguage($language);
+				$forms
+					? $translations->getHeaders()->set(Headers::HEADER_PLURAL, $forms->getHeader())
+					: $translations->getHeaders()->delete(Headers::HEADER_PLURAL);
+			}
 		}
 	}
 

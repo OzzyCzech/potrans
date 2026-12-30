@@ -194,3 +194,21 @@ test('cache key depends on everything sent to the model', function () {
 	Assert::notSame($key($sentence), $key($sentence, instructions: 'Be formal'));
 	Assert::notSame($key($sentence), $key($sentence, regex: 'x'));
 });
+
+
+test('plural forms are translated with examples of numbers', function () {
+	$sentence = Translation::create(null, 'One file')->setPlural('%d files');
+	$stack = HandlerStack::create(new MockHandler(array_map(
+		fn(string $text) => new Response(200, [], json_encode(['choices' => [['message' => ['content' => $text]]]])),
+		['Jeden soubor', '%d soubory', '5 souborů', '%d souborů'],
+	)));
+	$requests = [];
+	$stack->push(Middleware::history($requests));
+	$translator = (new LLMTranslator(new Client(['handler' => $stack]), 'http://localhost', 'a'))->from('en')->to('cs');
+
+	Assert::same(['Jeden soubor', '%d soubory', '%d souborů'], $translator->getPluralTranslations($sentence, \potrans\PluralForms::fromLanguage('cs')));
+	Assert::same(['One file', '%d files', '%d files'], array_map(fn(int $i) => body($requests[$i])['messages'][1]['content'], [0, 1, 2]));
+	Assert::contains('numbers such as: 1.', body($requests[0])['messages'][0]['content']);
+	Assert::contains('numbers such as: 2, 3, 4.', body($requests[1])['messages'][0]['content']);
+	Assert::contains('numbers such as: 5, 6, 7, 8, 9.', body($requests[2])['messages'][0]['content']);
+});

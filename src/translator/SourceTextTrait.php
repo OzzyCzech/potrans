@@ -27,7 +27,8 @@ trait SourceTextTrait {
 	}
 
 	public function getCacheKey(Translation $sentence): string {
-		return serialize([$this->getSourceText($sentence), $this->regex]);
+		$texts = $sentence->getPlural() ? $this->getSourceTexts($sentence) : [$this->getSourceText($sentence)];
+		return serialize([...$texts, $this->regex]);
 	}
 
 	/**
@@ -35,6 +36,20 @@ trait SourceTextTrait {
 	 */
 	private function getSourceText(Translation $sentence): string {
 		return $this->pot?->find($sentence->getContext(), $sentence->getOriginal())?->getTranslation() ?: $sentence->getOriginal();
+	}
+
+	/**
+	 * Return singular and plural text from the POT file or the original
+	 *
+	 * @return array{string, string}
+	 */
+	protected function getSourceTexts(Translation $sentence): array {
+		$source = $this->pot?->find($sentence->getContext(), $sentence->getOriginal());
+
+		return [
+			$this->getSourceText($sentence),
+			($source?->getPluralTranslations()[0] ?? '') ?: (string) $sentence->getPlural(),
+		];
 	}
 
 	/**

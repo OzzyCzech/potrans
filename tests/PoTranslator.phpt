@@ -65,6 +65,7 @@ test('saveMoFile writes valid MO file', function () {
 	Assert::true($result);
 	Assert::true(file_exists($output));
 	Assert::true(filesize($output) > 0);
+	Assert::contains('Plural-Forms: nplurals=2; plural=(n > 1);', file_get_contents($output));
 
 	@unlink($output);
 });
