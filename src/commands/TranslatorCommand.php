@@ -233,6 +233,28 @@ abstract class TranslatorCommand extends Command {
 	}
 
 	/**
+	 * Get value from command line, environment or .env, which must be set
+	 *
+	 * @param string $name name of the value for the error message
+	 */
+	protected function getRequiredOptionOrEnv(InputInterface $input, string $option, string $variable, string $name): string {
+		return $this->getOptionOrEnv($input, $option, $variable)
+			?: throw new InvalidOptionException(sprintf('%s is required. Use --%s option or set %s in the environment or .env file.', $name, $option, $variable));
+	}
+
+	/**
+	 * Read file from an option
+	 */
+	protected function readFile(string $path): string {
+		$content = @file_get_contents($path);
+		if ($content === false) {
+			throw new InvalidOptionException(sprintf('Unable to read file "%s"', $path));
+		}
+
+		return $content;
+	}
+
+	/**
 	 * Add options of translators which use SourceTextTrait
 	 */
 	protected function addSourceTextOptions(): void {

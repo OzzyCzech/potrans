@@ -29,6 +29,7 @@
     "bin/potrans"
   ],
   "require": {
+    "php": "^8.2",
     "gettext/gettext": "^5.7",
     "google/cloud-translate": "^2.1",
     "symfony/console": "^7.0 || ^8.0",
@@ -38,7 +39,8 @@
     "guzzlehttp/guzzle": "^7.8.2 || ^8.0"
   },
   "require-dev": {
-    "nette/tester": "^2.5"
+    "nette/tester": "^2.5",
+    "phpstan/phpstan": "^2.4"
   },
   "autoload": {
     "psr-4": {

@@ -47,9 +47,14 @@ class GoogleTranslatorCommand extends TranslatorCommand {
 			new TranslationServiceClient([
 				'credentials' => $credentials,
 			]),
-			$input->getOption('project') ?? json_decode(file_get_contents($credentials))->project_id,
+			$input->getOption('project') ?? $this->getProjectId($credentials),
 			$input->getOption('location')
 		);
+	}
+
+	private function getProjectId(string $credentials): string {
+		return json_decode($this->readFile($credentials), true)['project_id']
+			?? throw new InvalidOptionException(sprintf('Missing project_id in "%s", use --project option', $credentials));
 	}
 
 	public function getDescription(): string {

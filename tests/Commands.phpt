@@ -402,3 +402,14 @@ foreach (['deepl', 'google', 'azure', 'llm'] as $name) {
 		Assert::contains("%d file\0%d files", file_get_contents(dirname($input) . '/cs.mo'));
 	});
 }
+
+
+test('google credentials without a project are reported', function () {
+	$input = createPo();
+	$credentials = dirname($input) . '/empty.json';
+	file_put_contents($credentials, '{"type": "authorized_user", "client_id": "a", "client_secret": "b", "refresh_token": "c"}');
+	$tester = run('google', $input, ['--credentials' => $credentials, '--translator' => null]);
+
+	Assert::same(Command::FAILURE, $tester->getStatusCode());
+	Assert::contains('Missing project_id', $tester->getDisplay());
+});

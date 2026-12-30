@@ -5,7 +5,6 @@ namespace potrans\commands;
 use GuzzleHttp\Client;
 use potrans\translator\AzureTranslator;
 use potrans\translator\Translator;
-use Symfony\Component\Console\Exception\InvalidOptionException;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 
@@ -43,19 +42,21 @@ class AzureTranslatorCommand extends TranslatorCommand {
 	protected function checkCredentials(InputInterface $input, string $dir): void {
 		$this->loadEnv($dir);
 
-		if (!$this->getOptionOrEnv($input, 'apikey', 'AZURE_TRANSLATOR_KEY')) {
-			throw new InvalidOptionException('Azure Translator key is required. Use --apikey option or set AZURE_TRANSLATOR_KEY in the environment or .env file.');
-		}
+		$this->getApiKey($input);
 	}
 
 	protected function createTranslator(InputInterface $input, string $dir): Translator {
 		return new AzureTranslator(
 			new Client(['timeout' => 60]),
-			$this->getOptionOrEnv($input, 'apikey', 'AZURE_TRANSLATOR_KEY'),
+			$this->getApiKey($input),
 			$this->getOptionOrEnv($input, 'region', 'AZURE_TRANSLATOR_REGION'),
 			$this->loadPot($input, $dir),
 			$input->getOption('ignore')
 		);
+	}
+
+	private function getApiKey(InputInterface $input): string {
+		return $this->getRequiredOptionOrEnv($input, 'apikey', 'AZURE_TRANSLATOR_KEY', 'Azure Translator key');
 	}
 
 	protected function formatLanguage(string $language): string {

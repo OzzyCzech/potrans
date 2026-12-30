@@ -207,7 +207,7 @@ class LLMTranslator extends TranslatorAbstract implements CacheKeyProvider {
 	 */
 	private function clean(string $answer, string $text): string {
 		if (!str_contains($text, '<think>')) {
-			$answer = preg_replace('~^\s*<think>.*?</think>~s', '', $answer);
+			$answer = preg_replace('~^\s*<think>.*?</think>~s', '', $answer) ?? $answer;
 		}
 
 		$answer = trim($answer);

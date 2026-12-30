@@ -28,3 +28,20 @@ jobs:
       - run: composer install --no-interaction --no-progress
 
       - run: vendor/bin/tester tests/ -s
+
+  phpstan:
+    runs-on: ubuntu-latest
+
+    name: PHPStan
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+
+      - run: composer install --no-interaction --no-progress
+
+      - run: vendor/bin/phpstan analyse --no-progress

@@ -73,8 +73,8 @@ abstract class TranslatorAbstract implements Translator, PluralTranslator {
 				}
 
 				$translation = $this->getTranslation($sentence->withOriginal($example));
-				if (preg_match_all($pattern, $translation) === 1) {
-					return preg_replace_callback($pattern, fn() => $placeholder, $translation);
+				if (preg_match_all($pattern, $translation, $matches, PREG_OFFSET_CAPTURE) === 1) {
+					return substr_replace($translation, $placeholder, $matches[0][0][1], strlen((string) $number));
 				}
 			}
 		}
