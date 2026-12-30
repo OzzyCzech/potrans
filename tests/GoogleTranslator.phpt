@@ -58,3 +58,11 @@ test('entities used in the original HTML are kept', function () {
 
 	Assert::same('<b>A</b> &amp; B &lt;', $result);
 });
+
+
+test('text with entities is sent as HTML', function () {
+	[$request, $result] = translate('Terms&nbsp;&amp;&nbsp;Conditions', 'Podmínky&nbsp;&amp;&nbsp;ujednání');
+
+	Assert::same('text/html', $request->getMimeType());
+	Assert::same('Podmínky&nbsp;&amp;&nbsp;ujednání', $result);
+});

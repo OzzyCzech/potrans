@@ -27,13 +27,13 @@ class GoogleTranslator extends TranslatorAbstract {
 	 */
 	public function getTranslation(Translation $sentence): string {
 		$text = $sentence->getOriginal();
-		$isHtml = preg_match('~</?[a-z][^>]*>~i', $text) === 1;
+		$isHtml = preg_match('~</?[a-z][^>]*>|&(?:[a-z][a-z0-9]*|#\d+|#x[0-9a-f]+);~i', $text) === 1;
 
 		// Prepare the request
 		$request = new TranslateTextRequest();
 		$request->setParent(TranslationServiceClient::locationName($this->project, $this->location));
 		$request->setContents([$text]);
-		$request->setMimeType($isHtml ? 'text/html' : 'text/plain'); // HTML mode protects tags
+		$request->setMimeType($isHtml ? 'text/html' : 'text/plain'); // HTML mode protects tags and entities
 		$request->setTargetLanguageCode($this->to);
 		$request->setSourceLanguageCode($this->from);
 
