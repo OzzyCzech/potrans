@@ -19,13 +19,27 @@ use Throwable;
 
 class GoogleTranslatorCommand extends Command {
 
+	use LanguageTrait;
 	use OutputTrait;
+
+	/** Regional target languages supported by Google */
+	private const LANGUAGE_VARIANTS = [
+		'fr-ca' => 'fr-CA',
+		'fr-fr' => 'fr-FR',
+		'pt-br' => 'pt-BR',
+		'pt-pt' => 'pt-PT',
+		'zh-cn' => 'zh-CN',
+		'zh-hans' => 'zh-CN',
+		'zh-hant' => 'zh-TW',
+		'zh-hk' => 'zh-TW',
+		'zh-tw' => 'zh-TW',
+	];
 
 	protected function configure(): void {
 		$this->addArgument('input', InputArgument::REQUIRED, 'Input PO file path')
 			->addArgument('output', InputArgument::OPTIONAL, 'Output PO, MO files directory')
 			->addOption('from', null, InputOption::VALUE_REQUIRED, 'Source language (default: en)', 'en')
-			->addOption('to', null, InputOption::VALUE_REQUIRED, 'Target language (default: derived from input file name)')
+			->addOption('to', null, InputOption::VALUE_REQUIRED, 'Target language (default: Language header or input file name)')
 			->addOption('dir', null, InputOption::VALUE_REQUIRED, 'Root directory (default: current working directory)')
 			->addOption('force', null, InputOption::VALUE_NONE, 'Force re-translate including translated sentences')
 			->addOption('only', null, InputOption::VALUE_NONE, 'Create only PO file, no MO file')
@@ -89,14 +103,14 @@ class GoogleTranslatorCommand extends Command {
 				new FilesystemAdapter('google', 3600, '.potrans/cache') :
 				new NullAdapter();
 
-			// Read params
-			$from = (string) $input->getOption('from');
-			$to = (string) $input->getOption('to');
-			$force = (bool) $input->getOption('force');
-			$wait = (int) $input->getOption('wait');
-
 			$potrans = new PoTranslator($translator, $cache);
 			$translations = $potrans->loadFile($inputFile);
+
+			// Read params
+			$from = (string) $input->getOption('from');
+			$to = (string) ($input->getOption('to') ?? $this->detectLanguage($translations, $inputFile, self::LANGUAGE_VARIANTS));
+			$force = (bool) $input->getOption('force');
+			$wait = (int) $input->getOption('wait');
 
 			$progress = new ProgressBar($output, count($translations));
 

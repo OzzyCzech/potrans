@@ -97,3 +97,48 @@ foreach (['deepl', 'google'] as $name) {
 		Assert::notContains('DONE!', $tester->getDisplay());
 	});
 }
+
+
+test('target language is detected from the header and the file name', function () {
+	$detect = function (string $name, string $filename, ?string $header = null): string {
+		$content = $header === null ? PO_FILE : "msgid \"\"\nmsgstr \"\"\n\"Language: $header\\n\"\n\nmsgid \"Hello\"\nmsgstr \"\"\n";
+		$input = createPo($filename, $content);
+		$tester = run($name, $input);
+		Assert::same(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+		preg_match('/>(\S+)\] Hello/', file_get_contents($input), $match);
+		return $match[1];
+	};
+
+	Assert::same('CS', $detect('deepl', 'cs.po'));
+	Assert::same('CS', $detect('deepl', 'cs_CZ.po'));
+	Assert::same('CS', $detect('deepl', 'example-cs_CZ.po'));
+	Assert::same('CS', $detect('deepl', 'messages.po', 'cs_CZ'));
+	Assert::same('DE', $detect('deepl', 'cs.po', 'de'));
+	Assert::same('PT-BR', $detect('deepl', 'pt_BR.po', 'pt'));
+	Assert::same('PT-PT', $detect('deepl', 'pt.po'));
+	Assert::same('EN-GB', $detect('deepl', 'cs.po', 'en_GB.UTF-8'));
+	Assert::same('ZH-HANS', $detect('deepl', 'zh_CN.po'));
+	Assert::same('NB', $detect('deepl', 'nb_NO.po'));
+
+	Assert::same('cs', $detect('google', 'example-cs_CZ.po'));
+	Assert::same('pt-BR', $detect('google', 'pt_BR.po'));
+	Assert::same('zh-TW', $detect('google', 'messages.po', 'zh_Hant_TW'));
+});
+
+
+test('--to has priority over detected language', function () {
+	$input = createPo('de.po');
+	run('google', $input, ['--to' => 'cs']);
+
+	Assert::contains('[en>cs] Hello', file_get_contents($input));
+});
+
+
+foreach (['deepl', 'google'] as $name) {
+	test("$name: unknown target language is reported", function () use ($name) {
+		$tester = run($name, createPo('messages.po'));
+
+		Assert::same(Command::FAILURE, $tester->getStatusCode());
+		Assert::contains('Unable to detect target language', $tester->getDisplay());
+	});
+}

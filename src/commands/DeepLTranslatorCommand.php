@@ -21,13 +21,28 @@ use Dotenv\Dotenv;
 
 class DeepLTranslatorCommand extends Command {
 
+	use LanguageTrait;
 	use OutputTrait;
+
+	/** Regional target languages supported by DeepL */
+	private const LANGUAGE_VARIANTS = [
+		'en-gb' => 'en-GB',
+		'en-us' => 'en-US',
+		'es-419' => 'es-419',
+		'pt-br' => 'pt-BR',
+		'pt-pt' => 'pt-PT',
+		'zh-cn' => 'zh-Hans',
+		'zh-hans' => 'zh-Hans',
+		'zh-hant' => 'zh-Hant',
+		'zh-hk' => 'zh-Hant',
+		'zh-tw' => 'zh-Hant',
+	];
 
 	protected function configure(): void {
 		$this->addArgument('input', InputArgument::REQUIRED, 'Input PO file path')
 			->addArgument('output', InputArgument::OPTIONAL, 'Output PO, MO files directory')
 			->addOption('from', null, InputOption::VALUE_REQUIRED, 'Source language (default: en)', 'en')
-			->addOption('to', null, InputOption::VALUE_REQUIRED, 'Target language (default: derived from input file name)')
+			->addOption('to', null, InputOption::VALUE_REQUIRED, 'Target language (default: Language header or input file name)')
 			->addOption('dir', null, InputOption::VALUE_REQUIRED, 'Root directory (default: current working directory)')
 			->addOption('force', null, InputOption::VALUE_NONE, 'Force re-translate including translated sentences')
 			->addOption('ignore', null, InputOption::VALUE_REQUIRED, 'Regular expression to ignore parts of the text', null)
@@ -103,9 +118,12 @@ class DeepLTranslatorCommand extends Command {
 				new FilesystemAdapter('deepl', 3600, '.potrans/cache') :
 				new NullAdapter();
 
+			$potrans = new PoTranslator($translator, $cache);
+			$translations = $potrans->loadFile($inputFile);
+
 			// Read params
 			$force = (bool) $input->getOption('force');
-			$to = strtoupper((string) str_replace('_', '-', $input->getOption('to') ?? basename($inputFile, '.po')));
+			$to = strtoupper((string) str_replace('_', '-', $input->getOption('to') ?? $this->detectLanguage($translations, $inputFile, self::LANGUAGE_VARIANTS)));
 			$from = strtoupper((string) $input->getOption('from'));
 			$wait = (int) $input->getOption('wait');
 
@@ -119,9 +137,6 @@ class DeepLTranslatorCommand extends Command {
 				'NO' => 'NB',
 				default => $to,
 			};
-
-			$potrans = new PoTranslator($translator, $cache);
-			$translations = $potrans->loadFile($inputFile);
 
 			$lines = [
 				'------------------------------',
