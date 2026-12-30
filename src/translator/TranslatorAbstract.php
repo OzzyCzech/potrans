@@ -99,4 +99,14 @@ abstract class TranslatorAbstract implements Translator, PluralTranslator {
 
 		return null;
 	}
+
+	/**
+	 * Use whitespace around the original, services often trim it
+	 */
+	protected function keepOuterWhitespace(string $translation, string $original): string {
+		$start = substr($original, 0, strspn($original, " \t\r\n"));
+		$end = substr($original, strlen(rtrim($original, " \t\r\n")));
+
+		return $start . trim($translation, " \t\r\n") . $end;
+	}
 }

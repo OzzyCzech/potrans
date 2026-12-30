@@ -9,6 +9,12 @@ use Google\Cloud\Translate\V3\Client\TranslationServiceClient;
 use Google\Cloud\Translate\V3\TranslateTextRequest;
 
 class GoogleTranslator extends TranslatorAbstract {
+	/** HTML tag or comment */
+	private const TAG = '<(?:!--.*?--|/?[a-z][^>]*)>';
+
+	/** Placeholders such as {name}, %count%, %s and %1$s */
+	private const PLACEHOLDER = '\{\w+\}|%\w+%|%(?:\d+\$)?[-+0]*\d*(?:\.\d+)?[sdufFeEgGxXobc]\b';
+
 	private TranslationServiceClient $translationServiceClient;
 	private string $location;
 	private string $project;
@@ -31,11 +37,67 @@ class GoogleTranslator extends TranslatorAbstract {
 		$text = $sentence->getOriginal();
 		$isHtml = preg_match('~</?[a-z][^>]*>|&(?:[a-z][a-z0-9]*|#\d+|#x[0-9a-f]+);~i', $text) === 1;
 
+		if (str_contains(trim($text), "\n")) {
+			$translation = $this->translateLines($text, $isHtml);
+		} elseif ($isHtml) { // HTML mode protects tags and entities
+			$translation = $this->decodeAddedEntities($text, $this->request($text, 'text/html'));
+		} else {
+			$translation = $this->request($text, 'text/plain');
+		}
+
+		return $this->keepOuterWhitespace($translation, $text);
+	}
+
+	/**
+	 * Translate text with more lines, the API keeps line breaks and indentation only in the <pre> element
+	 */
+	private function translateLines(string $text, bool $isHtml): string {
+		$html = $isHtml ? $text : htmlspecialchars($text, ENT_NOQUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
+
+		// Placeholders are often translated in the <pre> element, tags are skipped because of placeholders in attributes
+		$placeholders = [];
+		$protected = preg_replace_callback(
+			'~' . self::TAG . '(*SKIP)(*FAIL)|(?:(?<=(?<before>\S)))?(?:' . self::PLACEHOLDER . ')(?=(?<after>\S)?)~isu',
+			function (array $match) use (&$placeholders): string {
+				$placeholders[] = [$match[0], ($match['before'] ?? '') !== '', ($match['after'] ?? '') !== ''];
+				return sprintf('<span class="notranslate" data-potrans="%d">%s</span>', count($placeholders) - 1, $match[0]);
+			},
+			$html,
+		) ?? throw new \RuntimeException('Unable to read the text: ' . preg_last_error_msg());
+
+		$translation = $this->request('<pre>' . $protected . '</pre>', 'text/html');
+		$translation = preg_replace('~^\s*<pre>(.*)</pre>\s*$~s', '$1', $translation) ?? $translation;
+
+		// Put placeholders back without spaces which the API adds between them and punctuation
+		$translation = preg_replace_callback(
+			'~(?<before>(?<=\p{P})\h+)?<span\b[^>]*\bdata-potrans="(?<number>\d+)"[^>]*>.*?</span>(?<after>\h+(?=\p{P}))?~su',
+			function (array $match) use ($placeholders): string {
+				[$placeholder, $joinedBefore, $joinedAfter] = $placeholders[(int) $match['number']] ?? ['', false, false];
+				return ($joinedBefore ? '' : $match['before']) . $placeholder . ($joinedAfter ? '' : $match['after'] ?? '');
+			},
+			$translation,
+		) ?? throw new \RuntimeException('Unable to read the translation: ' . preg_last_error_msg());
+
+		// The API also adds spaces between tags and punctuation
+		if (preg_match('~>\h+[.,;:!?]~', $text) !== 1) {
+			$translation = preg_replace('~(?<=>)\h+(?=[.,;:!?])~', '', $translation) ?? $translation;
+		}
+
+		return $isHtml
+			? $this->decodeAddedEntities($text, $translation)
+			: html_entity_decode($translation, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+	}
+
+	/**
+	 * @throws ApiException
+	 * @throws RateLimitException
+	 */
+	private function request(string $text, string $mimeType): string {
 		// Prepare the request
 		$request = new TranslateTextRequest();
 		$request->setParent(TranslationServiceClient::locationName($this->project, $this->location));
 		$request->setContents([$text]);
-		$request->setMimeType($isHtml ? 'text/html' : 'text/plain'); // HTML mode protects tags and entities
+		$request->setMimeType($mimeType);
 		$request->setTargetLanguageCode($this->to);
 		$request->setSourceLanguageCode($this->from);
 
@@ -46,9 +108,7 @@ class GoogleTranslator extends TranslatorAbstract {
 			throw $e->getStatus() === ApiStatus::RESOURCE_EXHAUSTED ? RateLimitException::from($e) : $e;
 		}
 
-		$translation = $response->getTranslations()[0]->getTranslatedText();
-
-		return $isHtml ? $this->decodeAddedEntities($text, $translation) : $translation;
+		return $response->getTranslations()[0]->getTranslatedText();
 	}
 
 	/**

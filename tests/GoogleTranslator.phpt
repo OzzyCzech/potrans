@@ -75,6 +75,45 @@ test('text with entities is sent as HTML', function () {
 });
 
 
+test('line breaks and indentation of HTML are kept', function () {
+	[$request, $result] = translate(
+		"<a href=\"{url}\">Hi</a> {name},\n\t<b>A</b> & \"%s\" ",
+		"<pre><a href=\"{url}\">Ahoj</a> <span class=\"notranslate\" data-potrans=\"0\">{name}</span> ,\n\t<b>A</b> &amp; \" <span class=\"notranslate\" data-potrans=\"1\">%s</span> \"</pre>",
+	);
+
+	Assert::same('text/html', $request->getMimeType());
+	Assert::same(
+		"<pre><a href=\"{url}\">Hi</a> <span class=\"notranslate\" data-potrans=\"0\">{name}</span>,\n\t<b>A</b> & \"<span class=\"notranslate\" data-potrans=\"1\">%s</span>\" </pre>",
+		$request->getContents()[0],
+	);
+	Assert::same("<a href=\"{url}\">Ahoj</a> {name},\n\t<b>A</b> & \"%s\" ", $result);
+});
+
+
+test('spaces added after tags are removed', function () {
+	[, $result] = translate("See <a>link</a>.\nBye", "<pre>Viz <a>odkaz</a> .\nAhoj</pre>");
+
+	Assert::same("Viz <a>odkaz</a>.\nAhoj", $result);
+});
+
+
+test('line breaks and indentation of plain text are kept', function () {
+	[$request, $result] = translate("1 < 2 & 3\n  - &item\n", "<pre>1 &lt; 2 &amp; 3\n  - &amp;položka&#39;</pre>");
+
+	Assert::same('text/html', $request->getMimeType());
+	Assert::same("<pre>1 &lt; 2 &amp; 3\n  - &amp;item\n</pre>", $request->getContents()[0]);
+	Assert::same("1 < 2 & 3\n  - &položka'\n", $result);
+});
+
+
+test('whitespace around the text is kept', function () {
+	[$request, $result] = translate(" Hello\n", 'Ahoj');
+
+	Assert::same('text/plain', $request->getMimeType());
+	Assert::same(" Ahoj\n", $result);
+});
+
+
 test('only rate limit error is converted', function () {
 	$fail = function (int $code): void {
 		$transport = new MockTransport();
