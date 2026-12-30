@@ -125,6 +125,10 @@ test('target language is detected from the header and the file name', function (
 	Assert::same('EN-GB', $detect('deepl', 'messages.po', 'en_GB.UTF-8'));
 	Assert::same('ZH-HANS', $detect('deepl', 'zh_CN.po'));
 	Assert::same('NB', $detect('deepl', 'nb_NO.po'));
+	Assert::same('FR-CA', $detect('deepl', 'fr_CA.po'));
+	Assert::same('DE-CH', $detect('deepl', 'de_CH.po'));
+	Assert::same('DE', $detect('deepl', 'de_AT.po'));
+	Assert::same('ZH-HANT', $detect('deepl', 'zh_MO.po'));
 
 	Assert::same('cs', $detect('google', 'example-cs_CZ.po'));
 	Assert::same('pt-BR', $detect('google', 'pt_BR.po'));

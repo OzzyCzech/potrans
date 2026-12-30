@@ -17,9 +17,11 @@ class DeepLTranslatorCommand extends TranslatorCommand {
 
 	/** Regional target languages supported by DeepL */
 	protected const LANGUAGE_VARIANTS = [
+		'de-ch' => 'de-CH',
 		'en-gb' => 'en-GB',
 		'en-us' => 'en-US',
 		'es-419' => 'es-419',
+		'fr-ca' => 'fr-CA',
 		'pt-br' => 'pt-BR',
 		'pt-pt' => 'pt-PT',
 		'zh-cn' => 'zh-Hans',
