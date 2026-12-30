@@ -1,12 +1,16 @@
 <?php declare(strict_types=1);
 
 use Gettext\Translation;
+use Google\ApiCore\ApiException;
 use Google\ApiCore\InsecureCredentialsWrapper;
 use Google\ApiCore\Testing\MockTransport;
 use Google\Cloud\Translate\V3\Client\TranslationServiceClient;
 use Google\Cloud\Translate\V3\TranslateTextRequest;
 use Google\Cloud\Translate\V3\TranslateTextResponse;
+use Google\Rpc\Code;
 use potrans\translator\GoogleTranslator;
+use potrans\translator\RateLimitException;
+use potrans\translator\Translator;
 use Tester\Assert;
 
 require __DIR__ . '/bootstrap.php';
@@ -22,15 +26,18 @@ function translate(string $original, string $response): array {
 	$transport->addResponse(new TranslateTextResponse([
 		'translations' => [new \Google\Cloud\Translate\V3\Translation(['translated_text' => $response])],
 	]));
+	$result = createTranslator($transport)->getTranslation(Translation::create(null, $original));
+
+	return [$transport->popReceivedCalls()[0]->getRequestObject(), $result];
+}
+
+function createTranslator(MockTransport $transport): Translator {
 	$client = new TranslationServiceClient([
 		'transport' => $transport,
 		'credentials' => new InsecureCredentialsWrapper(),
 	]);
 
-	$result = (new GoogleTranslator($client, 'project', 'global'))->from('en')->to('cs')
-		->getTranslation(Translation::create(null, $original));
-
-	return [$transport->popReceivedCalls()[0]->getRequestObject(), $result];
+	return (new GoogleTranslator($client, 'project', 'global'))->from('en')->to('cs');
 }
 
 
@@ -65,4 +72,16 @@ test('text with entities is sent as HTML', function () {
 
 	Assert::same('text/html', $request->getMimeType());
 	Assert::same('Podmínky&nbsp;&amp;&nbsp;ujednání', $result);
+});
+
+
+test('only rate limit error is converted', function () {
+	$fail = function (int $code): void {
+		$transport = new MockTransport();
+		$transport->addResponse(null, (object) ['code' => $code, 'details' => 'error']);
+		createTranslator($transport)->getTranslation(Translation::create(null, 'Hello'));
+	};
+
+	Assert::exception(fn() => $fail(Code::RESOURCE_EXHAUSTED), RateLimitException::class);
+	Assert::exception(fn() => $fail(Code::PERMISSION_DENIED), ApiException::class);
 });

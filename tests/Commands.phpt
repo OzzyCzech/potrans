@@ -9,6 +9,9 @@ use Tester\Helpers;
 
 require __DIR__ . '/bootstrap.php';
 
+// Do not depend on the API key from the environment
+unset($_ENV['DEEPL_API_KEY'], $_SERVER['DEEPL_API_KEY']);
+
 // Own directory, tests run in parallel
 define('COMMANDS_DIR', TEMP_DIR . '/commands');
 @mkdir(COMMANDS_DIR);
@@ -27,7 +30,7 @@ const PO_FILE = <<<'PO'
 /**
  * Run command with a fake translator which returns "[from>to] original"
  */
-function run(string $name, string $input, array $options = []): CommandTester {
+function run(string $name, string $input, array $options = [], ?string $commandName = null): CommandTester {
 	$dir = dirname($input);
 	file_put_contents($dir . '/credentials.json', '{"project_id": "test"}');
 
@@ -45,7 +48,7 @@ function run(string $name, string $input, array $options = []): CommandTester {
 		};
 		PHP);
 
-	$command = $name === 'google' ? new GoogleTranslatorCommand('google') : new DeepLTranslatorCommand('deepl');
+	$command = $name === 'google' ? new GoogleTranslatorCommand($commandName ?? $name) : new DeepLTranslatorCommand($commandName ?? $name);
 	$tester = new CommandTester($command);
 	$tester->execute($options + [
 		'input' => $input,
@@ -260,5 +263,66 @@ foreach (['deepl', 'google'] as $name) {
 		Assert::contains('is not writable', $missing->getDisplay());
 		Assert::same(Command::SUCCESS, $only->getStatusCode(), $only->getDisplay());
 		Assert::contains('] Hello"', file_get_contents("$dir/cs.po"));
+	});
+}
+
+
+test('missing credentials are reported', function () {
+
+	Assert::contains('DeepL API Key is required', run('deepl', createPo(), ['--apikey' => ''])->getDisplay());
+	Assert::contains('Missing credentials', run('google', createPo(), ['--credentials' => '/missing.json'])->getDisplay());
+});
+
+
+test('DeepL API key is loaded from .env in the root directory', function () {
+	$input = createPo();
+	file_put_contents(dirname($input) . '/.env', 'DEEPL_API_KEY=from-env');
+	$tester = run('deepl', $input, ['--apikey' => '']);
+	unset($_ENV['DEEPL_API_KEY'], $_SERVER['DEEPL_API_KEY']);
+
+	Assert::same(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+});
+
+
+test('example of a custom translator can be loaded', function () {
+	$input = createPo('cs.po', "msgid \"Hello\"\nmsgstr \"Ahoj\"\n"); // nothing to translate, API is not called
+	$tester = run('deepl', $input, ['--translator' => __DIR__ . '/../examples/DeepLTranslatorEscaped.php']);
+
+	Assert::same(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+});
+
+
+test('google writes files for the same source and target language', function () {
+	$input = createPo('en.po', "msgid \"Hello\"\nmsgstr \"Hello\"\n");
+	mkdir(dirname($input) . '/out');
+	$tester = run('google', $input, ['output' => 'out']);
+
+	Assert::same(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+	Assert::true(is_file(dirname($input) . '/out/en.mo'));
+});
+
+
+foreach (['deepl', 'google'] as $name) {
+
+	test("$name: missing custom translator is reported", function () use ($name) {
+		$tester = run($name, createPo(), ['--translator' => '/missing.php']);
+
+		Assert::same(Command::FAILURE, $tester->getStatusCode());
+		Assert::contains('Custom translator "/missing.php" not found', $tester->getDisplay());
+	});
+
+
+	test("$name: cache does not depend on the command name", function () use ($name) {
+		$input = createPo();
+		$cwd = getcwd();
+		chdir(dirname($input)); // cache is stored in the current directory
+		try {
+			$tester = run($name, $input, ['--no-cache' => false, '--cache' => true], "i18n:$name");
+		} finally {
+			chdir($cwd);
+		}
+
+		Assert::same(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+		Assert::true(is_dir(dirname($input) . "/.potrans/cache/$name"));
 	});
 }

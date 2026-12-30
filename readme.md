@@ -187,8 +187,10 @@ class CustomTranslator implements \potrans\translator\Translator {
 return new CustomTranslator();
 ```
 
-You can find an example custom translator in the
-file [DeepLTranslatorEscaped.php](https://github.com/OzzyCzech/potrans/blob/master/src/translator/DeepLTranslatorEscaped.php)
+Throw `\potrans\translator\RateLimitException` when the service refuses the request because of too many requests, and the
+sentence will be translated again after a delay.
+
+You can find an example custom translator in the file [DeepLTranslatorEscaped.php](examples/DeepLTranslatorEscaped.php)
 
 ## Potrans development
 

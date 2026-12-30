@@ -1,9 +1,12 @@
 <?php
 
-namespace potrans\translator;
+namespace potrans\examples;
 
 use DeepL\DeepLException;
+use DeepL\TooManyRequestsException;
 use Gettext\Translation;
+use potrans\translator\RateLimitException;
+use potrans\translator\TranslatorAbstract;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -12,7 +15,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  *
  * Usage:
  *
- * ./bin/potrans deepl ./tests/example-cs_CZ.po ~/Downloads --apikey=123456 --translator=src/translator/DeepLTranslatorEscaped.php --no-cache -vvv
+ * ./bin/potrans deepl ./tests/example-cs_CZ.po ~/Downloads --apikey=123456 --translator=examples/DeepLTranslatorEscaped.php --no-cache -vvv
  *
  * @var InputInterface $input
  * @var OutputInterface $output
@@ -28,21 +31,26 @@ class DeepLTranslatorEscaped extends TranslatorAbstract {
 
 	/**
 	 * @throws DeepLException
+	 * @throws RateLimitException
 	 */
 	public function getTranslation(Translation $sentence): string {
 		if ($sentence->getOriginal() === '') {
 			return ''; // DeepL client rejects empty text
 		}
 
-		$response = $this->translator->translateText(
-			preg_replace('/\$([^$]+)\$/i', '<keep>$1</keep>', $sentence->getOriginal()),
-			$this->from,
-			$this->to,
-			[
-				'tag_handling' => 'xml',
-				'ignore_tags' => 'keep',
-			]
-		);
+		try {
+			$response = $this->translator->translateText(
+				preg_replace('/\$([^$]+)\$/i', '<keep>$1</keep>', $sentence->getOriginal()),
+				$this->from,
+				$this->to,
+				[
+					'tag_handling' => 'xml',
+					'ignore_tags' => 'keep',
+				]
+			);
+		} catch (TooManyRequestsException $e) {
+			throw RateLimitException::from($e);
+		}
 
 		return preg_replace('/<\/?keep>/i', '$', $response->text);
 	}
