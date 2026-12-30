@@ -35,6 +35,7 @@ class DeepLTranslatorCommand extends Command {
 		'zh-hans' => 'zh-Hans',
 		'zh-hant' => 'zh-Hant',
 		'zh-hk' => 'zh-Hant',
+		'zh-mo' => 'zh-Hant',
 		'zh-tw' => 'zh-Hant',
 	];
 
@@ -123,13 +124,16 @@ class DeepLTranslatorCommand extends Command {
 
 			// Read params
 			$force = (bool) $input->getOption('force');
-			$to = strtoupper((string) str_replace('_', '-', $input->getOption('to') ?? $this->detectLanguage($translations, $inputFile, self::LANGUAGE_VARIANTS)));
+			$to = strtoupper((string) str_replace('_', '-', $input->getOption('to') ?? $this->detectLanguage($translations, $inputFile, (string) $input->getOption('from'), $output)));
 			$from = strtoupper((string) $input->getOption('from'));
 			$wait = (int) $input->getOption('wait');
 
 			if($from === $to) {
+				$output->writeln('<comment>Nothing to translate</comment>: source and target language are both ' . $to);
 				return Command::SUCCESS;
 			}
+
+			$this->updateLanguageHeader($translations, $to);
 
 			$to = match($to) {
 				'EN' => 'EN-GB',

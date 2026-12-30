@@ -32,6 +32,7 @@ class GoogleTranslatorCommand extends Command {
 		'zh-hans' => 'zh-CN',
 		'zh-hant' => 'zh-TW',
 		'zh-hk' => 'zh-TW',
+		'zh-mo' => 'zh-TW',
 		'zh-tw' => 'zh-TW',
 	];
 
@@ -108,9 +109,11 @@ class GoogleTranslatorCommand extends Command {
 
 			// Read params
 			$from = (string) $input->getOption('from');
-			$to = (string) ($input->getOption('to') ?? $this->detectLanguage($translations, $inputFile, self::LANGUAGE_VARIANTS));
+			$to = (string) ($input->getOption('to') ?? $this->detectLanguage($translations, $inputFile, (string) $input->getOption('from'), $output));
 			$force = (bool) $input->getOption('force');
 			$wait = (int) $input->getOption('wait');
+
+			$this->updateLanguageHeader($translations, $to);
 
 			$progress = new ProgressBar($output, count($translations));
 

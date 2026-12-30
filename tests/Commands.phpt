@@ -116,7 +116,7 @@ test('target language is detected from the header and the file name', function (
 	Assert::same('DE', $detect('deepl', 'cs.po', 'de'));
 	Assert::same('PT-BR', $detect('deepl', 'pt_BR.po', 'pt'));
 	Assert::same('PT-PT', $detect('deepl', 'pt.po'));
-	Assert::same('EN-GB', $detect('deepl', 'cs.po', 'en_GB.UTF-8'));
+	Assert::same('EN-GB', $detect('deepl', 'messages.po', 'en_GB.UTF-8'));
 	Assert::same('ZH-HANS', $detect('deepl', 'zh_CN.po'));
 	Assert::same('NB', $detect('deepl', 'nb_NO.po'));
 
@@ -152,3 +152,74 @@ foreach (['deepl', 'google'] as $name) {
 		Assert::true(hrtime(true) - $start >= 100_000_000);
 	});
 }
+
+
+/**
+ * PO file with Language header
+ */
+function poWithLanguage(string $language): string {
+	return "msgid \"\"\nmsgstr \"\"\n\"Language: $language\\n\"\n\nmsgid \"Hello\"\nmsgstr \"\"\n";
+}
+
+
+test('target language is detected from file names with a prefix', function () {
+	$expected = [
+		'app-cs.po' => 'cs',
+		'app-cs_CZ.po' => 'cs',
+		'app.cs.po' => 'cs',
+		'my-blog-cs.po' => 'cs',
+		'web_pt_BR.po' => 'pt-BR',
+		'pt-br.po' => 'pt-BR',
+		'fil.po' => 'fil',
+		'zh_MO.po' => 'zh-TW',
+	];
+	foreach ($expected as $filename => $language) {
+		$input = createPo($filename);
+		run('google', $input);
+		Assert::contains("[en>$language] Hello", file_get_contents($input), $filename);
+	}
+
+	foreach (['app.po', 'my-shop.po'] as $filename) {
+		Assert::contains('Unable to detect target language', run('google', createPo($filename))->getDisplay(), $filename);
+	}
+});
+
+
+test('file name is used when the header contains the source language', function () {
+	$input = createPo('cs.po', poWithLanguage('en'));
+	run('deepl', $input);
+
+	Assert::contains('[EN>CS] Hello', file_get_contents($input));
+	Assert::contains('"Language: cs\n"', file_get_contents($input));
+});
+
+
+test('same source and target language is reported', function () {
+	$tester = run('deepl', createPo('en.po'));
+
+	Assert::same(Command::SUCCESS, $tester->getStatusCode());
+	Assert::contains('Nothing to translate', $tester->getDisplay());
+});
+
+
+test('Language header is updated to the target language', function () {
+	$header = function (string $name, string $language, string $to): string {
+		$input = createPo('messages.po', poWithLanguage($language));
+		run($name, $input, ['--to' => $to]);
+		preg_match('/Language: (\S+)\\\\n/', file_get_contents($input), $match);
+		return $match[1];
+	};
+
+	Assert::same('de', $header('deepl', 'cs', 'de'));
+	Assert::same('de', $header('google', 'cs', 'de'));
+	Assert::same('pt_BR', $header('deepl', 'pt', 'pt-BR'));
+	Assert::same('cs_CZ', $header('deepl', 'cs_CZ', 'cs')); // equivalent header is kept
+	Assert::same('zh_TW', $header('deepl', 'zh_TW', 'zh-Hant'));
+	Assert::same('pt', $header('deepl', 'pt', 'pt'));
+});
+
+
+test('different languages in the header and the file name are reported', function () {
+	Assert::contains('does not match the file name', run('deepl', createPo('de.po', poWithLanguage('cs')))->getDisplay());
+	Assert::notContains('does not match', run('deepl', createPo('cs_CZ.po', poWithLanguage('cs')))->getDisplay());
+});
