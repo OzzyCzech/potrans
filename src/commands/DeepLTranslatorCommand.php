@@ -79,7 +79,10 @@ class DeepLTranslatorCommand extends Command {
 			if ($outputDir[0] !== '/') {
 				$outputDir = $dir . '/' . $outputDir;
 			}
-			$outputDir = $this->resolveOutputDir($outputDir);
+			$outputDir = $this->resolveOutputDir($outputDir, array_map(
+				fn(string $extension) => pathinfo($inputFile, PATHINFO_FILENAME) . $extension,
+				$input->getOption('only') ? ['.po'] : ['.po', '.mo']
+			));
 
 			// Input POT file
 			$potTrans = null;
@@ -165,26 +168,34 @@ class DeepLTranslatorCommand extends Command {
 			$progress = new ProgressBar($output, count($translations));
 
 			$translated = 0; // counter
-			foreach ($potrans->translate($from, $to, $force) as $sentence) {
-				// verbose mode show everything
-				if ($output->isVeryVerbose()) {
-					$output->writeln(
-						[
-							'-------------------------------------------------------------------------',
-							' > <info>' . $sentence->getOriginal() . '</info>',
-							' > <comment>' . $sentence->getTranslation() . '</comment>',
-						]
-					);
+			$failure = null;
+			try {
+				foreach ($potrans->translate($from, $to, $force) as $sentence) {
+					// verbose mode show everything
+					if ($output->isVeryVerbose()) {
+						$output->writeln(
+							[
+								'-------------------------------------------------------------------------',
+								' > <info>' . $sentence->getOriginal() . '</info>',
+								' > <comment>' . $sentence->getTranslation() . '</comment>',
+							]
+						);
+					}
+
+					// progress
+					if (!$output->isVeryVerbose()) {
+						$progress->advance();
+					}
+
+					$translated++;
+
+					if ($wait > 0) usleep($wait * 1000); // milliseconds
 				}
-
-				// progress
-				if (!$output->isVeryVerbose()) {
-					$progress->advance();
+			} catch (Throwable $failure) {
+				if ($translated === 0) {
+					throw $failure;
 				}
-
-				$translated++;
-
-				if ($wait > 0) usleep($wait * 1000); // milliseconds
+				// save finished sentences first
 			}
 
 			if (!$output->isVeryVerbose()) {
@@ -209,6 +220,11 @@ class DeepLTranslatorCommand extends Command {
 				$output->writeln('<comment>Writing new PO File</comment>: ' . $poOutputFile);
 			}
 			$this->savePoFile($potrans, $poOutputFile);
+
+			if ($failure) {
+				$output->writeln('<comment>Translation is not complete, finished sentences were saved</comment>');
+				throw $failure;
+			}
 
 			// done!
 			$output->writeln('<info>DONE!</info>');

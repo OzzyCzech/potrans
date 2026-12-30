@@ -37,6 +37,9 @@ function run(string $name, string $input, array $options = []): CommandTester {
 		<?php
 		return new class extends \potrans\translator\TranslatorAbstract {
 			public function getTranslation(\Gettext\Translation $sentence): string {
+				if ($sentence->getOriginal() === 'Fail') {
+					throw new \RuntimeException('Service unavailable');
+				}
 				return "[$this->from>$this->to] " . $sentence->getOriginal();
 			}
 		};
@@ -223,3 +226,39 @@ test('different languages in the header and the file name are reported', functio
 	Assert::contains('does not match the file name', run('deepl', createPo('de.po', poWithLanguage('cs')))->getDisplay());
 	Assert::notContains('does not match', run('deepl', createPo('cs_CZ.po', poWithLanguage('cs')))->getDisplay());
 });
+
+
+foreach (['deepl', 'google'] as $name) {
+
+	test("$name: finished sentences are saved when translation fails", function () use ($name) {
+		$input = createPo('cs.po', PO_FILE . "\n\nmsgid \"Fail\"\nmsgstr \"\"\n");
+		$tester = run($name, $input);
+
+		Assert::same(Command::FAILURE, $tester->getStatusCode());
+		Assert::contains('Service unavailable', $tester->getDisplay());
+		Assert::contains('finished sentences were saved', $tester->getDisplay());
+		Assert::notContains('DONE!', $tester->getDisplay());
+		Assert::contains('] Hello"', file_get_contents($input));
+		Assert::true(is_file(dirname($input) . '/cs.mo'));
+	});
+
+
+	test("$name: writable files in a read-only directory are updated", function () use ($name) {
+		$input = createPo();
+		$dir = dirname($input) . '/out';
+		mkdir($dir);
+		touch("$dir/cs.po");
+		chmod($dir, 0555);
+		try {
+			$missing = run($name, $input, ['output' => 'out']);
+			$only = run($name, $input, ['output' => 'out', '--only' => true]);
+		} finally {
+			chmod($dir, 0755);
+		}
+
+		Assert::same(Command::FAILURE, $missing->getStatusCode()); // MO file cannot be created
+		Assert::contains('is not writable', $missing->getDisplay());
+		Assert::same(Command::SUCCESS, $only->getStatusCode(), $only->getDisplay());
+		Assert::contains('] Hello"', file_get_contents("$dir/cs.po"));
+	});
+}
