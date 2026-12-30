@@ -19,6 +19,8 @@ use Throwable;
 
 class GoogleTranslatorCommand extends Command {
 
+	use OutputTrait;
+
 	protected function configure(): void {
 		$this->addArgument('input', InputArgument::REQUIRED, 'Input PO file path')
 			->addArgument('output', InputArgument::OPTIONAL, 'Output PO, MO files directory')
@@ -56,11 +58,7 @@ class GoogleTranslatorCommand extends Command {
 			if ($outputDir[0] !== '/') {
 				$outputDir = $dir . '/' . $outputDir;
 			}
-			$outputDir = rtrim(realpath($outputDir), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-
-			if (!is_dir($outputDir)) {
-				throw new InvalidOptionException('Invalid directory path: ' . $outputDir);
-			}
+			$outputDir = $this->resolveOutputDir($outputDir);
 
 			// Read credentials file
 			$credentials = $input->getOption('credentials');
@@ -152,7 +150,7 @@ class GoogleTranslatorCommand extends Command {
 				if ($output->isVeryVerbose()) {
 					$output->writeln('<comment>Writing new MO File</comment>: ' . $moOutputFile);
 				}
-				$potrans->saveMoFile($moOutputFile);
+				$this->saveMoFile($potrans, $moOutputFile);
 			}
 
 			// PO file output
@@ -160,7 +158,7 @@ class GoogleTranslatorCommand extends Command {
 			if ($output->isVeryVerbose()) {
 				$output->writeln('<comment>Writing new PO File</comment>: ' . $poOutputFile);
 			}
-			$potrans->savePoFile($poOutputFile);
+			$this->savePoFile($potrans, $poOutputFile);
 
 			// done!
 			$output->writeln('<info>DONE!</info>');
